@@ -50,7 +50,11 @@ TITULOS_SEPARADOR = ['HACE CONSTAR', 'FUNDAMENTO', 'CONSTE', 'ACUERDA', 'CÚMPLA
 @flujo_principal_required
 def lista(request):
     q = (request.GET.get('q') or '').strip()
-    qs = Expediente.objects.annotate(num_personas=Count('personas')).prefetch_related(
+    qs = Expediente.objects.annotate(
+        num_personas=Count('personas', distinct=True),
+        num_impresos=Count('personas__oficios', filter=Q(personas__oficios__estado=OficioInstancia.Estado.IMPRESO),
+                           distinct=True),
+    ).prefetch_related(
         Prefetch('personas', queryset=PersonaExpediente.objects.only('nombre', 'expediente_id', 'orden')),
     ).select_related('firmante').order_by('-creado_en', '-pk')  # annotate() ignora Meta.ordering
     if q:
@@ -59,6 +63,26 @@ def lista(request):
         ).distinct()
     page_obj = Paginator(qs, 20).get_page(request.GET.get('page'))
     return render(request, 'oficios/lista.html', {'page_obj': page_obj, 'busqueda': q})
+
+
+
+@require_POST
+@flujo_principal_required
+def eliminar(request, pk):
+    """Borra un expediente creado por error. Hay que escribir el nombre del extranjero (o el folio)."""
+    expediente = get_object_or_404(Expediente, pk=pk)
+    esperado = servicio.nombre_para_confirmar(expediente)
+    if not servicio.confirmacion_valida(request.POST.get('confirmacion'), esperado):
+        messages.error(request, f'No se eliminó {expediente.folio}: el nombre escrito no coincide con «{esperado}».')
+        return redirect('oficios:lista')
+    folio = expediente.folio
+    try:
+        servicio.eliminar_expediente(expediente)
+    except servicio.ErrorOficio as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, f'Expediente {folio} ({esperado}) eliminado.')
+    return redirect('oficios:lista')
 
 
 def _buscar_registros(form):
@@ -117,9 +141,9 @@ def nuevo(request):
     })
 
 
-def _detalle_context(expediente, firmas_form=None, nueva_form=None, persona_forms=None):
+def _detalle_context(expediente, firmas_form=None, nueva_form=None, persona_forms=None, paso=None, persona_pk=None):
     plantillas = list(PlantillaOficio.objects.filter(activo=True))
-    personas = list(expediente.personas.select_related('motivo_rechazo').prefetch_related(
+    personas = list(expediente.personas.select_related('motivo_rechazo', 'registro').prefetch_related(
         Prefetch('oficios', queryset=OficioInstancia.objects.select_related('plantilla')),
     ))
     persona_forms = persona_forms or {}
@@ -130,14 +154,102 @@ def _detalle_context(expediente, firmas_form=None, nueva_form=None, persona_form
         persona.tiene_impresos = any(o.estado == OficioInstancia.Estado.IMPRESO for o in por_plantilla.values())
         persona.secciones_evidencia = _secciones_evidencia(persona, plantillas, por_plantilla)
     sugeridos = servicio.FORMATOS_SUGERIDOS.get(expediente.resultado, set())
+    es_rechazo = expediente.resultado == Expediente.Resultado.RECHAZO
+    for persona in personas:
+        persona.oficios_creados = [o for _plantilla, o in persona.formatos if o]
+        # Con R (expediente de rechazo o el pasajero marcado con R en el vuelo) el motivo es obligatorio.
+        persona.pide_motivo = es_rechazo or bool(persona.registro_id and persona.registro.rechazado)
+        persona.falta_motivo = persona.pide_motivo and not persona.motivo_rechazo_id
+    oficios = [o for p in personas for o in p.oficios_creados]
+    hay_oficios = bool(oficios)
+    impresos = sum(1 for o in oficios if o.estado == OficioInstancia.Estado.IMPRESO)
     return {
         'expediente': expediente,
         'personas': personas,
         'plantillas_familia': [(p, p.numero in sugeridos) for p in plantillas],
-        'hay_oficios': any(instancia for p in personas for _plantilla, instancia in p.formatos),
+        'sugeridos': sugeridos,
+        'hay_oficios': hay_oficios,
+        'pasos': _pasos(expediente, personas),
+        'es_rechazo': es_rechazo,
+        # Formatos cuyo texto usa {{motivo_rechazo}}: para decirle al usuario dónde sale.
+        'oficios_motivo': [p.clave for p in plantillas if 'motivo_rechazo' in (p.contenido_html or '')],
+        'total_oficios': len(oficios),
+        'impresos': impresos,
+        # Paso y persona que se muestran al volver con errores del formulario (sin errores manda el #ancla).
+        'paso_inicial': paso or '',
+        'persona_inicial': persona_pk or '',
         'firmas_form': firmas_form or FirmasForm(instance=expediente),
         'nueva_form': nueva_form or PersonaForm(prefix='nueva'),
     }
+
+
+DATOS_CLAVE = (('documento', 'documento'), ('nacionalidad', 'nacionalidad'),
+               ('fecha_nacimiento', 'fecha de nacimiento'), ('sexo', 'sexo'))
+
+
+def _pasos(expediente, personas):
+    """Los 5 pasos del expediente (datos, firmas, evidencias, formatos, imprimir) para la guía: [{num, titulo, detalle, listo, opcional, na, actual}].
+    El paso "actual" (lo que sigue por hacer) es el primero sin terminar que no sea opcional."""
+    def faltantes(p):
+        falta = [n for campo, n in DATOS_CLAVE if not getattr(p, campo)]
+        if getattr(p, 'falta_motivo', False):
+            falta.insert(0, 'motivo de rechazo')
+        return falta
+
+    incompletas = [p for p in personas if faltantes(p)]
+    if not personas:
+        datos = (False, 'Agrega a la persona desde el vuelo o a mano.')
+    elif incompletas:
+        p = incompletas[0]
+        datos = (False, f'{p.nombre}: falta {", ".join(faltantes(p))}.')
+    else:
+        datos = (True, f'{len(personas)} persona(s) con datos completos.')
+
+    faltan = [nombre for nombre, valor in (
+        ('firmante', expediente.firmante_id), ('testigo 1', expediente.testigo_1_id),
+        ('testigo 2', expediente.testigo_2_id),
+        ('resultado', expediente.resultado != Expediente.Resultado.PENDIENTE),
+    ) if not valor]
+
+    oficios = [o for p in personas for o in p.oficios_creados]
+    sin_oficios = sum(1 for p in personas if not p.oficios_creados)
+    if not personas:
+        formatos = (False, 'Primero agrega a las personas.')
+    elif sin_oficios:
+        formatos = (False, f'{len(oficios)} creado(s); {sin_oficios} persona(s) sin formatos.' if oficios
+                    else 'Elige los formatos y crea los borradores.')
+    else:
+        formatos = (True, f'{len(oficios)} oficio(s) creados.')
+
+    # Las evidencias se capturan antes de crear los formatos (paso 3): cuentan todas las secciones 05/09.
+    secciones = [s for p in personas for s in p.secciones_evidencia]
+    con_evidencia = sum(1 for s in secciones if s['evidencias'])
+    impresos = sum(1 for o in oficios if o.estado == OficioInstancia.Estado.IMPRESO)
+
+    pasos = [
+        {'titulo': 'Datos del extranjero', 'listo': datos[0], 'detalle': datos[1]},
+        {'titulo': 'Firmante y testigos', 'listo': not faltan,
+         'detalle': 'Completo.' if not faltan else 'Falta: ' + ', '.join(faltan) + '.'},
+        {'titulo': 'Evidencias', 'opcional': True, 'na': not secciones,
+         'listo': bool(secciones) and con_evidencia == len(secciones),
+         'detalle': (f'{con_evidencia} de {len(secciones)} formato(s) con evidencias.' if secciones
+                     else 'Ningún formato lleva evidencias.')},
+        {'titulo': 'Formatos', 'listo': formatos[0], 'detalle': formatos[1]},
+        {'titulo': 'Revisar e imprimir', 'listo': bool(oficios) and impresos == len(oficios),
+         'detalle': f'{impresos} de {len(oficios)} impreso(s).' if oficios else 'Aún no hay oficios.'},
+    ]
+    # Un paso opcional nunca es el "actual": no detiene al usuario.
+    actual = next((p for p in pasos if not p['listo'] and not p.get('opcional')), None)
+    for num, paso in enumerate(pasos, 1):
+        paso['num'] = num
+        paso['actual'] = paso is actual
+    return pasos
+
+
+def _a_detalle(expediente_id, paso, persona_pk=None):
+    """Regresa al expediente en el paso (y la persona) donde se estaba trabajando."""
+    ancla = f'#paso-{paso}' + (f'-p{persona_pk}' if persona_pk else '')
+    return redirect(reverse('oficios:detalle', args=[expediente_id]) + ancla)
 
 
 def _secciones_evidencia(persona, plantillas, por_plantilla):
@@ -156,6 +268,7 @@ def _secciones_evidencia(persona, plantillas, por_plantilla):
             'plantilla': plantilla,
             'evidencias': propias,
             'bloqueada': bool(oficio and oficio.estado == OficioInstancia.Estado.IMPRESO),
+            'creado': oficio is not None,
             'form': EvidenciaForm(tipo=plantilla.evidencias, prefix=f'ev{persona.pk}_{plantilla.pk}'),
             'camara': [f for f in camara if f.pk not in usadas],
         })
@@ -176,9 +289,9 @@ def guardar_firmas(request, pk):
     if form.is_valid():
         form.save()
         messages.success(request, 'Firmante y testigos guardados.')
-        return redirect('oficios:detalle', pk=pk)
+        return _a_detalle(pk, 2)
     messages.error(request, ' '.join(form.non_field_errors()) or 'Revisa el firmante y los testigos.')
-    return render(request, 'oficios/detalle.html', _detalle_context(expediente, firmas_form=form))
+    return render(request, 'oficios/detalle.html', _detalle_context(expediente, firmas_form=form, paso=2))
 
 
 @require_POST
@@ -192,9 +305,9 @@ def agregar_persona(request, pk):
         persona.orden = servicio.siguiente_orden(expediente)
         persona.save()
         messages.success(request, f'{persona.nombre} agregado al expediente.')
-        return redirect('oficios:detalle', pk=pk)
+        return _a_detalle(pk, 1, persona.pk)
     messages.error(request, 'Revisa los datos de la persona nueva.')
-    return render(request, 'oficios/detalle.html', _detalle_context(expediente, nueva_form=form))
+    return render(request, 'oficios/detalle.html', _detalle_context(expediente, nueva_form=form, paso=1, persona_pk='nueva'))
 
 
 @require_POST
@@ -205,10 +318,10 @@ def editar_persona(request, pk):
     if form.is_valid():
         form.save()
         messages.success(request, f'Datos de {persona.nombre} guardados.')
-        return redirect(reverse('oficios:detalle', args=[persona.expediente_id]) + f'#persona-{persona.pk}')
+        return _a_detalle(persona.expediente_id, 1, persona.pk)
     messages.error(request, f'Revisa los datos de {persona.nombre}.')
     return render(request, 'oficios/detalle.html',
-                  _detalle_context(persona.expediente, persona_forms={persona.pk: form}))
+                  _detalle_context(persona.expediente, persona_forms={persona.pk: form}, paso=1, persona_pk=persona.pk))
 
 
 @require_POST
@@ -221,7 +334,7 @@ def quitar_persona(request, pk):
     else:
         persona.delete()
         messages.success(request, f'{persona.nombre} se quitó del expediente.')
-    return redirect('oficios:detalle', pk=expediente_id)
+    return _a_detalle(expediente_id, 1)
 
 
 @require_POST
@@ -236,7 +349,7 @@ def crear_borradores(request, pk):
         _avisar_sin_traduccion(request, creados)
     else:
         messages.info(request, 'No se creó ningún borrador: elige formatos que la persona aún no tenga.')
-    return redirect(reverse('oficios:detalle', args=[persona.expediente_id]) + f'#persona-{persona.pk}')
+    return _a_detalle(persona.expediente_id, 4, persona.pk)
 
 
 @require_POST
@@ -252,7 +365,7 @@ def crear_borradores_familia(request, pk):
         messages.success(request, f'{creados} borrador(es) creados para la familia.')
     else:
         messages.info(request, 'No se creó ningún borrador: elige formatos que aún no tengan.')
-    return redirect('oficios:detalle', pk=pk)
+    return _a_detalle(pk, 4)
 
 
 def _avisar_sin_traduccion(request, instancias):
@@ -266,7 +379,7 @@ def _avisar_sin_traduccion(request, instancias):
 # ---------------------------------------------------------------- evidencias (09 y 05)
 
 def _volver_a_persona(persona):
-    return redirect(reverse('oficios:detalle', args=[persona.expediente_id]) + f'#persona-{persona.pk}')
+    return _a_detalle(persona.expediente_id, 3, persona.pk)  # paso 3: evidencias
 
 
 @require_POST
@@ -348,50 +461,62 @@ def _oficios_del_expediente(expediente):
     ))
 
 
+def _aviso_texto(texto, status):
+    """Error para el botón «Imprimir» (fetch): texto plano que la página muestra como aviso."""
+    return HttpResponse(texto, status=status, content_type='text/plain; charset=utf-8')
+
+
 @flujo_principal_required
 def paquete(request, pk):
-    """Elegir varios oficios del expediente → un solo Word o PDF (o marcarlos como impresos)."""
+    """Los oficios elegidos en el paso 5 del expediente → imprimirlos, un solo Word o PDF, o marcarlos como impresos.
+
+    accion=imprimir_pdf: el mismo PDF pero `inline`. Con JS (imprimir_pdf.js) llega por fetch y se
+    imprime desde un <iframe> oculto; sin JS se abre en otra pestaña para imprimir desde el visor.
+    accion=imprimir: solo marca como impresos (congela), no genera archivo.
+    Ya no tiene pantalla propia: se elige en el paso 5 y todo regresa ahí (el GET también, por enlaces viejos).
+    """
+    if request.method != 'POST':
+        return _a_detalle(pk, 5)
     expediente = get_object_or_404(Expediente, pk=pk)
     oficios = servicio.ordenar_paquete(_oficios_del_expediente(expediente))
+    ids = {int(i) for i in request.POST.getlist('oficios') if i.isdigit()}
+    elegidos = [o for o in oficios if o.pk in ids]
+    accion = request.POST.get('accion')
+    por_fetch = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
 
-    if request.method == 'POST':
-        ids = {int(i) for i in request.POST.getlist('oficios') if i.isdigit()}
-        elegidos = [o for o in oficios if o.pk in ids]
-        accion = request.POST.get('accion')
-        if not elegidos:
-            messages.error(request, 'Elige al menos un oficio.')
-        elif accion == 'imprimir':
-            impresos, errores = servicio.imprimir_varios(elegidos, request.user)
-            if impresos:
-                messages.success(request, f'{len(impresos)} oficio(s) marcados como impresos.')
-            for instancia, error in errores:
-                messages.error(request, f'{instancia.plantilla.clave} · {instancia.persona.nombre}: {error}')
-            if not impresos and not errores:
-                messages.info(request, 'Los oficios elegidos ya estaban impresos.')
-        elif accion in ('word', 'pdf'):
-            docx = servicio.render_paquete(elegidos)
-            if accion == 'word':
-                respuesta = HttpResponse(
-                    docx, content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                )
-                nombre = servicio.nombre_paquete(expediente, elegidos, 'docx')
-                respuesta['Content-Disposition'] = f'attachment; filename="{nombre}"'
-                return respuesta
-            pdf = docx_a_pdf(docx, nombre='paquete')
-            if pdf is not None:
-                respuesta = HttpResponse(pdf, content_type='application/pdf')
-                nombre = servicio.nombre_paquete(expediente, elegidos, 'pdf')
-                respuesta['Content-Disposition'] = f'attachment; filename="{nombre}"'
-                return respuesta
-            messages.error(request, 'No se pudo generar el PDF (LibreOffice no está disponible). Descarga el Word.')
-        return redirect('oficios:paquete', pk=pk)
-
-    personas = []
-    for oficio in oficios:
-        if not personas or personas[-1][0].pk != oficio.persona_id:
-            personas.append((oficio.persona, []))
-        personas[-1][1].append(oficio)
-    return render(request, 'oficios/paquete.html', {'expediente': expediente, 'personas': personas})
+    if not elegidos:
+        if por_fetch:
+            return _aviso_texto('Elige al menos un oficio.', 400)
+        messages.error(request, 'Elige al menos un oficio.')
+    elif accion == 'imprimir':
+        impresos, errores = servicio.imprimir_varios(elegidos, request.user)
+        if impresos:
+            messages.success(request, f'{len(impresos)} oficio(s) marcados como impresos.')
+        for instancia, error in errores:
+            messages.error(request, f'{instancia.plantilla.clave} · {instancia.persona.nombre}: {error}')
+        if not impresos and not errores:
+            messages.info(request, 'Los oficios elegidos ya estaban impresos.')
+    elif accion in ('word', 'pdf', 'imprimir_pdf'):
+        docx = servicio.render_paquete(elegidos)
+        if accion == 'word':
+            respuesta = HttpResponse(
+                docx, content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            )
+            nombre = servicio.nombre_paquete(expediente, elegidos, 'docx')
+            respuesta['Content-Disposition'] = f'attachment; filename="{nombre}"'
+            return respuesta
+        pdf = docx_a_pdf(docx, nombre='paquete')
+        if pdf is not None:
+            respuesta = HttpResponse(pdf, content_type='application/pdf')
+            nombre = servicio.nombre_paquete(expediente, elegidos, 'pdf')
+            modo = 'inline' if accion == 'imprimir_pdf' else 'attachment'
+            respuesta['Content-Disposition'] = f'{modo}; filename="{nombre}"'
+            return respuesta
+        if por_fetch:
+            return _aviso_texto('No se pudo preparar la impresión (LibreOffice no está disponible). '
+                                'Descarga el Word e imprímelo desde ahí.', 503)
+        messages.error(request, 'No se pudo generar el PDF (LibreOffice no está disponible). Descarga el Word.')
+    return _a_detalle(pk, 5)
 
 
 # ---------------------------------------------------------------- oficio
@@ -538,7 +663,7 @@ def oficio_eliminar(request, pk):
         return redirect('oficios:oficio', pk=pk)
     instancia.delete()
     messages.success(request, f'Borrador {instancia.plantilla.clave} de {persona.nombre} eliminado.')
-    return redirect(reverse('oficios:detalle', args=[persona.expediente_id]) + f'#persona-{persona.pk}')
+    return _a_detalle(persona.expediente_id, 5, persona.pk)
 
 
 # ---------------------------------------------------------------- plantillas

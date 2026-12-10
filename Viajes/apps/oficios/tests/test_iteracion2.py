@@ -194,11 +194,11 @@ class PaqueteVistasTests(MediaTemporalMixin, TestCase):
         resp = self.client.get(reverse('oficios:detalle', args=[self.e.expediente.pk]))
         marcados = {p.numero for p, sugerido in resp.context['plantillas_familia'] if sugerido}
         self.assertEqual(marcados, {2, 3, 4, 5, 7, 8, 9, 11, 13, 14})  # lo que lleva un rechazo
-        self.assertNotContains(resp, 'Paquete para imprimir')  # todavía no hay oficios
+        self.assertNotContains(resp, 'data-imprimir-pdf')  # todavía no hay oficios
         self.client.post(reverse('oficios:crear_borradores_familia', args=[self.e.expediente.pk]),
                          {'plantillas': [self.e.p02.pk, self.e.p11.pk]})
         self.assertEqual(self.e.persona.oficios.count(), 2)
-        self.assertContains(self.client.get(reverse('oficios:detalle', args=[self.e.expediente.pk])), 'Paquete para imprimir')
+        self.assertContains(self.client.get(reverse('oficios:detalle', args=[self.e.expediente.pk])), 'data-imprimir-pdf')
 
     def test_paquete_word_pdf_e_imprimir(self):
         o02, o11 = servicio.crear_borradores(self.e.persona, [self.e.p02, self.e.p11], self.aero)
@@ -207,7 +207,11 @@ class PaqueteVistasTests(MediaTemporalMixin, TestCase):
         otra = PersonaExpediente.objects.create(expediente=otro_exp, nombre='AJENA')
         ajeno = OficioInstancia.objects.create(persona=otra, plantilla=self.e.p02)
 
-        resp = self.client.get(self.url)
+        # Se eligen en el paso 5 del expediente: el GET del paquete ya no tiene pantalla propia.
+        detalle = reverse('oficios:detalle', args=[self.e.expediente.pk])
+        self.assertRedirects(self.client.get(self.url), detalle + '#paso-5', fetch_redirect_response=False)
+        resp = self.client.get(detalle)
+        self.assertContains(resp, 'name="oficios" value="%d"' % o02.pk)
         self.assertContains(resp, '02. Constancia de uso de traductor electrónico')
         self.assertNotContains(resp, 'AJENA')
 
@@ -225,12 +229,45 @@ class PaqueteVistasTests(MediaTemporalMixin, TestCase):
         self.assertContains(resp, 'No se pudo generar el PDF')
 
         # El 11 sin motivo solo es un aviso (sale en blanco): se imprime igual.
-        resp = self.client.post(self.url, {'oficios': [o02.pk, o11.pk, ajeno.pk], 'accion': 'imprimir'}, follow=True)
+        resp = self.client.post(self.url, {'oficios': [o02.pk, o11.pk, ajeno.pk], 'accion': 'imprimir'})
+        self.assertRedirects(resp, detalle + '#paso-5', fetch_redirect_response=False)  # regresa al paso 5
+        resp = self.client.get(detalle)
         self.assertContains(resp, '2 oficio(s) marcados como impresos.')
         self.assertEqual(set(OficioInstancia.objects.filter(estado='IMPRESO').values_list('pk', flat=True)),
                          {o02.pk, o11.pk})
         resp = self.client.post(self.url, {'oficios': [o02.pk], 'accion': 'imprimir'}, follow=True)
         self.assertContains(resp, 'ya estaban impresos')
+
+    def test_paquete_imprimir_abre_el_pdf_sin_descargar(self):
+        o02, o11 = servicio.crear_borradores(self.e.persona, [self.e.p02, self.e.p11], self.aero)
+        resp = self.client.get(reverse('oficios:detalle', args=[self.e.expediente.pk]))
+        self.assertContains(resp, 'data-imprimir-pdf')
+        self.assertContains(resp, 'oficios/imprimir_pdf.js')
+
+        # Con o sin JS: el PDF va inline (el navegador lo imprime/muestra) y nada queda marcado como impreso.
+        fetch = {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}
+        for extra in ({}, fetch):
+            with mock.patch('apps.oficios.views.docx_a_pdf', return_value=b'%PDF-paquete'):
+                resp = self.client.post(self.url, {'oficios': [o02.pk, o11.pk], 'accion': 'imprimir_pdf'}, **extra)
+            self.assertEqual(resp['Content-Type'], 'application/pdf')
+            self.assertTrue(resp['Content-Disposition'].startswith('inline;'))
+            self.assertIn('_WANG_PRUEBA_paquete.pdf', resp['Content-Disposition'])
+            self.assertEqual(resp.content, b'%PDF-paquete')
+        self.assertFalse(OficioInstancia.objects.filter(estado='IMPRESO').exists())
+
+        # Por fetch los errores regresan como texto plano (la página los muestra como aviso).
+        resp = self.client.post(self.url, {'accion': 'imprimir_pdf'}, **fetch)
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.content.decode(), 'Elige al menos un oficio.')
+        with mock.patch('apps.oficios.views.docx_a_pdf', return_value=None):
+            resp = self.client.post(self.url, {'oficios': [o02.pk], 'accion': 'imprimir_pdf'}, **fetch)
+        self.assertEqual(resp.status_code, 503)
+        self.assertTrue(resp['Content-Type'].startswith('text/plain'))
+        self.assertIn('No se pudo preparar la impresión', resp.content.decode())
+        # Sin JS el mismo fallo es un mensaje en la página, como el de «Descargar PDF».
+        with mock.patch('apps.oficios.views.docx_a_pdf', return_value=None):
+            resp = self.client.post(self.url, {'oficios': [o02.pk], 'accion': 'imprimir_pdf'}, follow=True)
+        self.assertContains(resp, 'No se pudo generar el PDF')
 
     def test_sin_eleccion_y_permisos(self):
         resp = self.client.post(self.url, {'accion': 'word'}, follow=True)

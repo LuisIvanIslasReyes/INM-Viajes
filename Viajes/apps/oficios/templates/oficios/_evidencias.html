@@ -1,6 +1,6 @@
 {% comment %} Evidencias de una persona para un formato (09 verificación / 05 foto).
-   Parámetros: persona, sec = {plantilla, evidencias, bloqueada, form, camara}. {% endcomment %}
-<details class="ds-acc" {% if sec.evidencias %}open{% endif %}>
+   Parámetros: persona, sec = {plantilla, evidencias, bloqueada, form, camara}; abierto (bool, opcional). {% endcomment %}
+<details class="ds-acc" {% if sec.evidencias or abierto %}open{% endif %}>
     <summary class="ds-acc-summary">
         <span>Evidencias del {{ sec.plantilla.clave }} ({{ sec.plantilla.nombre|lower }}) · {{ sec.evidencias|length }}</span>
         <svg class="ds-icon ds-acc-chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>

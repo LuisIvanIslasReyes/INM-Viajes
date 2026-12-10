@@ -1,4 +1,5 @@
 import datetime
+import os
 import shutil
 from unittest import mock, skipUnless
 
@@ -7,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from ..models import Expediente, OficioInstancia, PersonaExpediente, PlantillaOficio
+from ..models import Evidencia, Expediente, MotivoRechazo, OficioInstancia, PersonaExpediente, PlantillaOficio
 from ..services import expedientes as servicio
 from .utils import Escenario, MediaTemporalMixin, empleado, registro, usuarios
 
@@ -123,6 +124,91 @@ class ExpedienteVistasTests(TestCase):
         self.assertContains(resp, 'deben ser personas distintas')
         e.expediente.refresh_from_db()
         self.assertEqual(e.expediente.testigo_1, e.testigo_1)
+
+    def test_detalle_pasos_con_su_avance(self):
+        e = Escenario(self.aero)
+        url = reverse('oficios:detalle', args=[e.expediente.pk])
+
+        def pasos():
+            return {p['titulo']: p for p in self.client.get(url).context['pasos']}
+
+        e.persona.sexo = ''
+        e.persona.save()
+        p = pasos()
+        self.assertEqual(len(p), 5)
+        self.assertFalse(p['Datos del extranjero']['listo'])
+        self.assertIn('sexo', p['Datos del extranjero']['detalle'])
+        self.assertTrue(p['Datos del extranjero']['actual'])
+        self.assertIn('resultado', p['Firmante y testigos']['detalle'])  # todavía Pendiente
+
+        e.persona.sexo = 'M'
+        e.persona.motivo_rechazo = MotivoRechazo.objects.filter(activo=True).first()  # con rechazo es obligatorio
+        e.persona.save()
+        e.expediente.resultado = Expediente.Resultado.RECHAZO
+        e.expediente.save()
+        p = pasos()
+        self.assertTrue(p['Datos del extranjero']['listo'])
+        self.assertTrue(p['Firmante y testigos']['listo'])
+        self.assertTrue(p['Formatos']['actual'])  # aún no hay oficios
+        self.assertFalse(p['Evidencias']['na'])  # el 05 y el 09 llevan evidencias aunque aún no se creen
+        self.assertFalse(p['Evidencias']['actual'])  # opcional: nunca detiene el flujo
+        self.assertEqual([x['titulo'] for x in self.client.get(url).context['pasos']],
+                         ['Datos del extranjero', 'Firmante y testigos', 'Evidencias', 'Formatos', 'Revisar e imprimir'])
+
+        oficio = servicio.crear_borradores(e.persona, [e.p02], self.aero)[0]
+        p = pasos()
+        self.assertTrue(p['Formatos']['listo'])
+        self.assertTrue(p['Revisar e imprimir']['actual'])
+        self.assertEqual(p['Revisar e imprimir']['detalle'], '0 de 1 impreso(s).')
+        servicio.imprimir(oficio, self.aero)
+        resp = self.client.get(url)
+        self.assertTrue(all(x['listo'] for x in resp.context['pasos'] if not x.get('opcional')))
+        self.assertEqual(resp.context['impresos'], 1)
+
+    def test_con_r_el_motivo_de_rechazo_es_obligatorio_en_el_paso_1(self):
+        e = Escenario(self.aero)
+        url = reverse('oficios:detalle', args=[e.expediente.pk])
+        e.persona.sexo = 'M'
+        e.persona.save()
+        e.expediente.resultado = Expediente.Resultado.RECHAZO
+        e.expediente.save()
+
+        resp = self.client.get(url)
+        paso1 = resp.context['pasos'][0]
+        self.assertFalse(paso1['listo'])
+        self.assertTrue(paso1['actual'])  # el flujo arranca en el paso 1
+        self.assertIn('motivo de rechazo', paso1['detalle'])
+        self.assertIn('11', resp.context['oficios_motivo'])
+        self.assertContains(resp, 'Falta elegirlo.')
+        self.assertContains(resp, 'se imprime en el oficio 11')
+
+        e.persona.motivo_rechazo = MotivoRechazo.objects.filter(activo=True).first()
+        e.persona.save()
+        resp = self.client.get(url)
+        self.assertTrue(resp.context['pasos'][0]['listo'])
+        self.assertNotContains(resp, 'Falta elegirlo.')
+
+        # Sin resultado de rechazo pero el pasajero viene con R del vuelo: también lo pide.
+        e.expediente.resultado = Expediente.Resultado.PENDIENTE
+        e.expediente.save()
+        con_r = registro(self.aero, 'R DEL VUELO', r=True)
+        otra = PersonaExpediente.objects.create(expediente=e.expediente, nombre='R DEL VUELO', registro=con_r, orden=2,
+                                                documento='X1', nacionalidad='china', sexo='F',
+                                                fecha_nacimiento=datetime.date(1990, 1, 1))
+        resp = self.client.get(url)
+        self.assertIn('R DEL VUELO: falta motivo de rechazo', resp.context['pasos'][0]['detalle'])
+        self.assertFalse(next(p for p in resp.context['personas'] if p.pk == e.persona.pk).falta_motivo)
+        self.assertTrue(next(p for p in resp.context['personas'] if p.pk == otra.pk).falta_motivo)
+
+    def test_guardar_regresa_al_mismo_paso(self):
+        e = Escenario(self.aero)
+        resp = self.client.post(reverse('oficios:crear_borradores', args=[e.persona.pk]), {'plantillas': [e.p02.pk]})
+        self.assertRedirects(resp, reverse('oficios:detalle', args=[e.expediente.pk]) + f'#paso-4-p{e.persona.pk}',
+                             fetch_redirect_response=False)
+        resp = self.client.post(reverse('oficios:guardar_firmas', args=[e.expediente.pk]),
+                                {'firmante': e.firmante.pk, 'testigo_1': e.testigo_1.pk, 'testigo_2': e.testigo_1.pk,
+                                 'resultado': 'RECHAZO'})
+        self.assertEqual(resp.context['paso_inicial'], 2)  # con error se queda en el paso 2
 
     def test_detalle_muestra_fundamento_y_formatos(self):
         e = Escenario(self.aero)
@@ -270,6 +356,70 @@ class OficioVistasTests(MediaTemporalMixin, TestCase):
         plantilla.refresh_from_db()
         self.assertEqual((plantilla.titulo, plantilla.contenido_html, plantilla.modificado_por),
                          ('TÍTULO NUEVO', '<p>Base {{vuelo}}</p>', self.aero))
+
+
+
+class EliminarExpedienteTests(MediaTemporalMixin, TestCase):
+    """Borrar desde la lista un expediente creado por error, escribiendo el nombre del extranjero."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.aero, self.general = usuarios()
+        self.client.force_login(self.aero)
+        self.e = Escenario(self.aero)
+        [self.oficio] = servicio.crear_borradores(self.e.persona, [self.e.p02], self.aero)
+        self.evidencia = Evidencia.objects.create(
+            persona=self.e.persona, plantilla=self.e.p02, foto=SimpleUploadedFile('f.png', b'png'),
+        )
+        self.url = reverse('oficios:eliminar', args=[self.e.expediente.pk])
+
+    def test_lista_muestra_el_boton_con_el_nombre_a_confirmar(self):
+        resp = self.client.get(reverse('oficios:lista'))
+        self.assertContains(resp, f'data-url="{self.url}"')
+        self.assertContains(resp, 'data-confirmar="WANG PRUEBA"')
+        self.assertContains(resp, 'id="modal-eliminar-expediente"')
+        # Toda la fila abre el expediente, no solo el folio.
+        detalle = reverse('oficios:detalle', args=[self.e.expediente.pk])
+        self.assertContains(resp, f'class="fila-expediente" data-href="{detalle}"')
+
+    def test_solo_post_y_solo_flujo_principal(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.client.force_login(self.general)
+        self.client.post(self.url, {'confirmacion': 'WANG PRUEBA'})
+        self.assertTrue(Expediente.objects.filter(pk=self.e.expediente.pk).exists())
+
+    def test_nombre_equivocado_no_borra(self):
+        for escrito in ['', 'WANG', 'OTRA PERSONA', self.e.expediente.folio]:
+            with self.subTest(escrito=escrito):
+                resp = self.client.post(self.url, {'confirmacion': escrito}, follow=True)
+                self.assertContains(resp, 'no coincide')
+                self.assertTrue(Expediente.objects.filter(pk=self.e.expediente.pk).exists())
+
+    def test_borra_en_cascada_con_las_fotos(self):
+        ruta = self.evidencia.foto.path
+        self.assertTrue(os.path.exists(ruta))
+        resp = self.client.post(self.url, {'confirmacion': '  wang   prueba '}, follow=True)  # sin mayúsculas
+        self.assertRedirects(resp, reverse('oficios:lista'))
+        self.assertContains(resp, '(WANG PRUEBA) eliminado')  # el folio sale escapado en el JSON de los toasts
+        self.assertFalse(Expediente.objects.filter(pk=self.e.expediente.pk).exists())
+        self.assertFalse(PersonaExpediente.objects.filter(pk=self.e.persona.pk).exists())
+        self.assertFalse(OficioInstancia.objects.filter(pk=self.oficio.pk).exists())
+        self.assertFalse(Evidencia.objects.filter(pk=self.evidencia.pk).exists())
+        self.assertFalse(os.path.exists(ruta))
+
+    def test_sin_personas_se_confirma_con_el_folio(self):
+        vacio = Expediente.objects.create(creado_por=self.aero)
+        self.client.post(reverse('oficios:eliminar', args=[vacio.pk]), {'confirmacion': vacio.folio})
+        self.assertFalse(Expediente.objects.filter(pk=vacio.pk).exists())
+
+    def test_con_oficios_impresos_no_se_borra(self):
+        servicio.imprimir(self.oficio, self.aero)
+        resp = self.client.get(reverse('oficios:lista'))
+        self.assertNotContains(resp, f'data-url="{self.url}"')  # botón deshabilitado
+        resp = self.client.post(self.url, {'confirmacion': 'WANG PRUEBA'}, follow=True)
+        self.assertContains(resp, 'tiene oficios impresos')
+        self.assertTrue(Expediente.objects.filter(pk=self.e.expediente.pk).exists())
 
 
 @skipUnless(shutil.which(getattr(settings, 'SOFFICE_BIN', 'soffice')), 'LibreOffice no está instalado')

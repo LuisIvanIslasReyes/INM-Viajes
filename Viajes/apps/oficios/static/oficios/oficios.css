@@ -98,3 +98,175 @@
 .ofi-quienes li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
 .ofi-quien-nombre { font-weight: 600; color: var(--ds-text); text-decoration: none; }
 .ofi-quien-nombre:hover { text-decoration: underline; }
+
+/* Nuevo expediente: toda la fila elige al pasajero (static/oficios/elegir_filas.js). */
+.ofi-elegible tbody tr[data-elegible] { cursor: pointer; }
+.ofi-elegible tbody tr[data-elegible] label { cursor: pointer; }
+.ofi-elegir-check { width: 20px; height: 20px; margin: 0; cursor: pointer; accent-color: var(--ds-primary); vertical-align: middle; }
+
+/* ================= Detalle del expediente: flujo por pasos con carriles =================
+   [carril izq: extranjero + pasos] [centro: un paso a la vez] [carril der: resumen]
+   Con JS (.is-js) el área toma el alto de la ventana (--ofi-ws-alto, expediente_pasos.js):
+   los carriles quedan fijos y solo el cuerpo del paso hace scroll si hace falta. */
+.ds-container.ofi-ancho { max-width: none; padding-inline: var(--ds-sp-6); padding-block: var(--ds-sp-4) !important; }
+
+.ofi-cab { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 16px; margin-bottom: var(--ds-sp-4); }
+.ofi-cab-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
+.ofi-volver { flex-shrink: 0; }
+.ofi-cab .ds-h1 { font-size: 1.5rem; line-height: 2rem; }
+
+.ofi-ws { display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; gap: var(--ds-sp-4); align-items: stretch; }
+.ofi-ws.is-js { height: var(--ofi-ws-alto, calc(100dvh - 190px)); }
+.ofi-rail { display: flex; flex-direction: column; gap: var(--ds-sp-3); min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ofi-centro { display: flex; flex-direction: column; gap: var(--ds-sp-4); min-width: 0; min-height: 0; }
+
+/* Tarjetas de los carriles */
+.ofi-caja { background: var(--ds-bg-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg, 12px);
+  padding: var(--ds-sp-4); display: flex; flex-direction: column; gap: var(--ds-sp-3); }
+.ofi-caja-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ofi-caja-titulo { margin: 0; font-size: var(--ds-text-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ds-text-3); }
+.ofi-caja-link { font-size: var(--ds-text-sm); font-weight: 600; color: var(--ds-guinda-700); }
+
+/* Carril izquierdo · personas */
+.ofi-personas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ofi-persona-item { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; margin: 0 -4px;
+  border: 1px solid transparent; border-radius: var(--ds-radius-md); color: inherit; text-decoration: none;
+  transition: background-color .15s ease, border-color .15s ease; }
+.ofi-personas li + li .ofi-persona-item { border-top-color: var(--ds-border); }
+a.ofi-persona-item:hover { background: var(--ds-hover-bg); }
+.ofi-persona-item:focus-visible { outline: none; box-shadow: var(--ds-focus-ring); }
+.ofi-persona-item[aria-current="true"] { background: var(--ds-guinda-50); border-color: var(--ds-guinda-100); box-shadow: inset 3px 0 0 var(--ds-primary); }
+.ofi-persona-nombre { font-weight: 700; color: var(--ds-guinda-700); overflow-wrap: anywhere; }
+.ofi-persona-doc { font-size: var(--ds-text-sm); font-weight: 600; color: var(--ds-text); margin-top: -4px; }
+.ofi-persona-vuelo { font-size: var(--ds-text-xs); color: var(--ds-text-3); }
+.ofi-ficha { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: var(--ds-text-sm); }
+.ofi-ficha dt { color: var(--ds-text-3); }
+.ofi-ficha dd { margin: 0; color: var(--ds-text); overflow-wrap: anywhere; }
+
+/* Carril izquierdo · pasos */
+.ofi-pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ofi-paso { position: relative; }
+.ofi-paso:not(:last-child)::after { content: ""; position: absolute; left: 25px; top: 44px; bottom: -6px; width: 2px; background: var(--ds-neutral-100); }
+.ofi-paso.is-listo:not(:last-child)::after { background: var(--ds-success); }
+.ofi-paso-btn { position: relative; z-index: 1; display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; min-height: 52px;
+  border-radius: var(--ds-radius-md); color: inherit; text-decoration: none; transition: background-color .15s ease; }
+.ofi-paso-btn:hover { background: var(--ds-hover-bg); }
+.ofi-paso-btn:focus-visible { outline: none; box-shadow: var(--ds-focus-ring); }
+.ofi-paso-btn[aria-current="step"] { background: var(--ds-guinda-50); box-shadow: inset 3px 0 0 var(--ds-primary); }
+.ofi-paso-num { flex-shrink: 0; width: 32px; height: 32px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: var(--ds-text-sm); font-weight: 700; background: var(--ds-bg-surface); color: var(--ds-text-3); border: 2px solid var(--ds-neutral-100); }
+.ofi-paso.is-listo .ofi-paso-num { background: var(--ds-success); border-color: var(--ds-success); color: #fff; }
+.ofi-paso.is-actual .ofi-paso-num { background: var(--ds-primary); border-color: var(--ds-primary); color: #fff; }
+.ofi-paso.is-na .ofi-paso-num { border-style: dashed; }
+.ofi-paso-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 4px; }
+.ofi-paso-texto strong { font-size: var(--ds-text-sm); color: var(--ds-text); }
+.ofi-paso-texto > span { font-size: var(--ds-text-xs); line-height: 1.35; color: var(--ds-text-3); }
+.ofi-paso-btn[aria-current="step"] .ofi-paso-texto strong { color: var(--ds-guinda-800); }
+.ofi-paso-opcional { font-weight: 400; color: var(--ds-text-3); }
+
+/* Centro · panel del paso */
+.ofi-panel { display: flex; flex-direction: column; min-height: 0; background: var(--ds-bg-surface);
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg, 12px); overflow: hidden; }
+.ofi-ws.is-js .ofi-panel { flex: 1; }
+.ofi-panel[hidden] { display: none; }
+.ofi-panel-cab { padding: var(--ds-sp-4) var(--ds-sp-6); border-bottom: 1px solid var(--ds-border); display: flex; flex-direction: column; gap: 4px; }
+.ofi-panel-eyebrow { margin: 0; font-size: var(--ds-text-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ds-guinda-700); }
+.ofi-panel-titulo { margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; color: var(--ds-text); }
+.ofi-panel-titulo:focus { outline: none; }
+.ofi-panel-desc { margin: 0; max-width: 90ch; }
+.ofi-panel-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: var(--ds-sp-6); display: flex; flex-direction: column; gap: var(--ds-sp-6); }
+.ofi-panel-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: var(--ds-sp-3) var(--ds-sp-6);
+  border-top: 1px solid var(--ds-border); background: var(--ds-bg-sunken); }
+.ofi-pie-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* Paso 5: elegir e imprimir ahí mismo */
+.ofi-paquete { display: flex; flex-direction: column; gap: var(--ds-sp-3); }
+.ofi-paquete-nota { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-sp-2) var(--ds-sp-4); }
+.ofi-paquete-descargas { display: flex; align-items: center; gap: 4px; }
+.ofi-elegir-persona { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+
+/* Selector de persona dentro del paso */
+.ofi-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--ds-sp-2); }
+.ofi-ws:not(.is-js) .ofi-tabs { display: none; }
+.ofi-tab { min-height: 36px; padding: 6px 14px; border: 1px solid var(--ds-border); border-radius: 999px; background: var(--ds-bg-surface);
+  font: inherit; font-size: var(--ds-text-sm); font-weight: 600; color: var(--ds-text-2, var(--ds-text)); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.ofi-tab:hover { background: var(--ds-hover-bg); }
+.ofi-tab:focus-visible { outline: none; box-shadow: var(--ds-focus-ring); }
+.ofi-tab[aria-pressed="true"] { background: var(--ds-primary); border-color: var(--ds-primary); color: #fff; }
+
+.ofi-bloque { display: flex; flex-direction: column; gap: var(--ds-sp-4); }
+.ofi-bloque[hidden] { display: none; }
+.ofi-bloque-titulo { margin: 0; font-size: var(--ds-text-base, 1rem); font-weight: 700; }
+.ofi-ws:not(.is-js) .ofi-bloque + .ofi-bloque { border-top: 1px solid var(--ds-border); padding-top: var(--ds-sp-6); }
+.ofi-form { display: flex; flex-direction: column; gap: var(--ds-sp-4); }
+.ofi-form-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+/* El botón de guardar del paso se queda visible al fondo del panel aunque el formulario sea largo. */
+.ofi-ws.is-js .ofi-panel-cuerpo .ofi-form-acciones { position: sticky; bottom: calc(-1 * var(--ds-sp-6)); z-index: 2;
+  margin-inline: calc(-1 * var(--ds-sp-6)); padding: var(--ds-sp-3) var(--ds-sp-6);
+  background: var(--ds-bg-surface); border-top: 1px solid var(--ds-border); }
+.ofi-agregar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-sp-3); padding-top: var(--ds-sp-4); border-top: 1px solid var(--ds-border); }
+.ofi-agregar-titulo { margin: 0; font-weight: 600; }
+
+/* Motivo de rechazo (persona con R): va primero y resaltado mientras falte */
+.ofi-motivo { padding: var(--ds-sp-3) var(--ds-sp-4); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); background: var(--ds-bg-sunken); }
+.ofi-motivo.is-falta { border-color: var(--ds-warning-accent, #E4A93C); background: var(--ds-warning-container, #FBF0DC); box-shadow: inset 4px 0 0 var(--ds-warning-accent, #E4A93C); }
+.ofi-motivo.is-falta select { border-color: var(--ds-warning, #8C5A10); }
+.ofi-motivo-ayuda { margin: 6px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--ds-text-sm); color: var(--ds-text-2, var(--ds-text)); }
+.ofi-motivo.is-falta .ofi-motivo-ayuda { color: var(--ds-on-warning, #6B4409); }
+.ofi-motivo-ayuda .ds-icon { color: var(--ds-warning, #8C5A10); }
+
+/* Paso 2: 2×2 con ancho cómodo para los nombres */
+.ofi-firmas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-sp-2) var(--ds-sp-6); max-width: 980px; }
+
+/* Paso 3: formatos */
+.ofi-ws .ofi-formatos { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.ofi-ws .ofi-formato { padding: 8px 12px; min-height: 48px; }
+.ofi-ws .ofi-formato:has(input:checked) { border-color: var(--ds-guinda-100); background: var(--ds-guinda-50); }
+.ofi-formato.is-creado { background: var(--ds-bg-sunken); flex-wrap: wrap; row-gap: 4px; }
+.ofi-formato-link { flex: 1 1 170px; min-width: 0; font-size: var(--ds-text-sm); font-weight: 600; }
+.ofi-formato-badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; }
+
+/* Paso 4: 05 y 09 lado a lado */
+.ofi-evid-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: var(--ds-sp-4); align-items: start; }
+
+/* Carril derecho */
+.ofi-firman { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: var(--ds-text-sm); }
+.ofi-firman dt { color: var(--ds-text-3); }
+.ofi-firman dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ofi-falta { color: var(--ds-on-warning, #6B4409); background: var(--ds-warning-container, #FBF0DC); border-radius: 4px; padding: 0 6px; font-weight: 600; }
+.ofi-barra { height: 8px; border-radius: 999px; background: var(--ds-neutral-100); overflow: hidden; }
+.ofi-barra > span { display: block; height: 100%; background: var(--ds-success); border-radius: inherit; }
+.ofi-chips-persona { margin: 4px 0 0; font-size: var(--ds-text-xs); font-weight: 700; color: var(--ds-text-2, var(--ds-text)); }
+.ofi-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ofi-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 30px; padding: 2px 8px;
+  border-radius: var(--ds-radius-sm, 6px); font-size: var(--ds-text-xs); font-weight: 700; font-variant-numeric: tabular-nums;
+  background: var(--ds-info-container); color: var(--ds-on-info); border: 1px solid transparent; text-decoration: none; }
+a.ofi-chip:hover { border-color: var(--ds-on-info); }
+a.ofi-chip:focus-visible { outline: none; box-shadow: var(--ds-focus-ring); }
+.ofi-chip.is-impreso { background: var(--ds-success-container); color: var(--ds-on-success); }
+.ofi-leyenda { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--ds-text-xs); color: var(--ds-text-3); }
+.ofi-leyenda .ofi-chip { min-width: 0; min-height: 0; padding: 0 4px; font-size: 10px; }
+.ofi-rail-acciones { display: flex; flex-direction: column; gap: 8px; }
+.ofi-rail-acciones .ds-btn { justify-content: center; }
+
+/* Responsive: 1100–1399 · carriles más angostos; < 1100 · todo apilado con scroll normal de la página */
+@media (max-width: 1399px) {
+  .ofi-ws { grid-template-columns: 250px minmax(0, 1fr) 250px; gap: var(--ds-sp-3); }
+  .ofi-panel-cab, .ofi-panel-pie { padding-inline: var(--ds-sp-4); }
+  .ofi-panel-cuerpo { padding: var(--ds-sp-4); }
+  .ofi-ws.is-js .ofi-panel-cuerpo .ofi-form-acciones { bottom: calc(-1 * var(--ds-sp-4)); margin-inline: calc(-1 * var(--ds-sp-4)); padding-inline: var(--ds-sp-4); }
+  .ofi-evid-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1099px) {
+  .ofi-ws, .ofi-ws.is-js { display: flex; flex-direction: column; height: auto; }
+  .ofi-rail { overflow: visible; }
+  .ofi-panel-cuerpo { overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ofi-persona-item, .ofi-paso-btn, .ofi-tab { transition: none; }
+}
+
+/* ---------- Lista de expedientes: toda la fila abre el expediente ---------- */
+.fila-expediente { cursor: pointer; }
+.fila-expediente:focus-within { background: var(--ds-hover-bg); }
+.fila-expediente .ds-td-actions { cursor: default; }

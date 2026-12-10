@@ -45,6 +45,13 @@
             {% if casos_urgentes > 0 %}<span class="ds-badge ds-badge-count" style="position:absolute; top:-6px; right:-6px; background:var(--ds-danger);">{{ casos_pendientes }}</span>
             {% elif casos_pendientes > 0 %}<span class="ds-badge ds-badge-count" style="position:absolute; top:-6px; right:-6px; background:var(--ds-warning);">{{ casos_pendientes }}</span>{% endif %}
         </a>
+        <!-- Oficios (mismo ícono que en el menú lateral) -->
+        {% if puede_flujo_principal %}
+        <a href="{% url 'oficios:lista' %}" class="ds-btn ds-btn-secondary" title="Oficios" aria-label="Oficios">
+            <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/></svg>
+            <span class="hidden md:inline">Oficios</span>
+        </a>
+        {% endif %}
         <!-- Acciones rápidas — restauradas a "bolita con icono" (circular + color) -->
         <!-- Capturar tiempos · azul · reloj -->
         <button type="button" id="btnAbrirTiempos" class="ds-btn ds-btn-icon ds-btn-circle ds-btn-info" title="Capturar tiempos de atención" aria-label="Capturar tiempos de atención">

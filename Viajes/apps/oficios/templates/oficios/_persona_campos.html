@@ -1,12 +1,26 @@
-{# Campos de PersonaForm en rejilla. Parámetro: form. #}
+{% comment %} Campos de PersonaForm en rejilla.
+   Parámetros: form; pide_motivo (bool: la persona tiene R → el motivo de rechazo es obligatorio
+   y va primero, resaltado); oficios_motivo (claves de los formatos que imprimen el motivo);
+   sin_aviso (bool: formulario nuevo, sin el aviso de "falta"). {% endcomment %}
 {% if form.non_field_errors %}<div class="ds-alert ds-alert-danger"><div>{{ form.non_field_errors|striptags }}</div></div>{% endif %}
 <div class="ofi-grid-campos">
-    {% for campo in form %}
+    {% if pide_motivo %}{% with campo=form.motivo_rechazo %}
+    <div class="ds-field ofi-motivo{% if not campo.value and not sin_aviso %} is-falta{% endif %}" style="grid-column:1 / -1;">
+        <label class="ds-label" for="{{ campo.id_for_label }}">Motivo de rechazo <span class="ds-req" aria-hidden="true">*</span><span class="ds-sr-only"> (obligatorio)</span></label>
+        {{ campo }}
+        <p class="ofi-motivo-ayuda" id="{{ campo.id_for_label }}-ayuda">
+            {% if not campo.value and not sin_aviso %}<svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><strong>Falta elegirlo.</strong> {% endif %}
+            El extranjero tiene R: el motivo es obligatorio{% if oficios_motivo %} y se imprime en el oficio {{ oficios_motivo|join:", " }}{% endif %}.
+        </p>
+        {% if campo.errors %}<p class="ds-error-text">{{ campo.errors|striptags }}</p>{% endif %}
+    </div>
+    {% endwith %}{% endif %}
+    {% for campo in form %}{% if not pide_motivo or campo.name != 'motivo_rechazo' %}
     <div class="ds-field"{% if campo.name == 'motivo_rechazo' %} style="grid-column:1 / -1;"{% endif %}>
         <label class="ds-label" for="{{ campo.id_for_label }}">{{ campo.label }}{% if campo.field.required %} <span class="ds-req" aria-hidden="true">*</span>{% endif %}</label>
         {{ campo }}
         {% if campo.help_text %}<p class="ds-help">{{ campo.help_text }}</p>{% endif %}
         {% if campo.errors %}<p class="ds-error-text">{{ campo.errors|striptags }}</p>{% endif %}
     </div>
-    {% endfor %}
+    {% endif %}{% endfor %}
 </div>

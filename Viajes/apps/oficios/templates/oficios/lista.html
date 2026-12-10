@@ -1,10 +1,16 @@
 {% extends 'uploader/base_ds.html' %}
 {# ====================================================================
    OFICIOS — LISTA DE EXPEDIENTES
-     context: page_obj (Expediente con num_personas y personas), busqueda.
+     context: page_obj (Expediente con num_personas, num_impresos y personas), busqueda.
+   Eliminar: confirmación tipada en <dialog> (como «Eliminar carga»): el botón se
+   habilita al escribir el nombre del extranjero (o el folio si no hay personas).
+   Toda la fila abre el expediente (data-href); el folio sigue siendo el enlace
+   real para teclado, lector de pantalla y Ctrl/clic medio.
    Solo SuperUser y Aeropuerto (flujo_principal_required).
    ==================================================================== #}
+{% load static %}
 {% block title %}Oficios · INM Viajes{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'oficios/oficios.css' %}">{% endblock %}
 
 {% block content %}
 <div class="ds-container" style="display:flex; flex-direction:column; gap:var(--ds-sp-6);">
@@ -51,10 +57,11 @@
                     <th scope="col">Personas</th>
                     <th scope="col">Resultado</th>
                     <th scope="col">Firmante</th>
+                    <th scope="col" style="text-align:right;">Acciones</th>
                 </tr></thead>
                 <tbody>
                     {% for exp in page_obj %}
-                    <tr>
+                    <tr class="fila-expediente" data-href="{% url 'oficios:detalle' exp.pk %}">
                         <td style="font-weight:700;"><a href="{% url 'oficios:detalle' exp.pk %}">{{ exp.folio }}</a></td>
                         <td class="ds-tabular">{{ exp.fecha|date:"d/m/Y" }}</td>
                         <td>
@@ -62,9 +69,32 @@
                         </td>
                         <td><span class="ds-badge{% if exp.resultado == 'RECHAZO' %} ds-badge-danger{% elif exp.resultado == 'INTERNACION' %} ds-badge-info{% endif %}">{{ exp.get_resultado_display }}</span></td>
                         <td>{{ exp.firmante.nombre_para_oficio|default:"—" }}</td>
+                        <td>
+                            <div class="ds-td-actions">
+                                {% with confirmar=exp.personas.all.0.nombre|default:exp.folio %}
+                                {% if exp.num_impresos %}
+                                <button type="button" class="ds-btn ds-btn-sm ds-btn-icon ds-btn-danger-ghost" disabled
+                                        title="Tiene {{ exp.num_impresos }} oficio(s) impreso(s): reábrelos para poder eliminar"
+                                        aria-label="No se puede eliminar {{ exp.folio }}: tiene oficios impresos">
+                                    <svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+                                </button>
+                                {% else %}
+                                <button type="button" class="ds-btn ds-btn-sm ds-btn-icon ds-btn-danger-ghost btn-eliminar-expediente"
+                                        data-url="{% url 'oficios:eliminar' exp.pk %}"
+                                        data-folio="{{ exp.folio }}"
+                                        data-confirmar="{{ confirmar }}"
+                                        data-personas="{{ exp.num_personas }}"
+                                        title="Eliminar expediente"
+                                        aria-label="Eliminar expediente {{ exp.folio }} de {{ confirmar }}">
+                                    <svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+                                </button>
+                                {% endif %}
+                                {% endwith %}
+                            </div>
+                        </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="5">
+                    <tr><td colspan="6">
                         <div class="ds-empty">
                             <h3 class="ds-h3">{% if busqueda %}Sin coincidencias{% else %}Aún no hay expedientes{% endif %}</h3>
                             <p class="ds-empty-desc">{% if busqueda %}Ajusta la búsqueda.{% else %}Crea uno a partir de los pasajeros de un vuelo.{% endif %}</p>
@@ -84,4 +114,37 @@
     </nav>
     {% endif %}
 </div>
+
+{# ---------- Confirmación destructiva tipada — <dialog> nativo ---------- #}
+<dialog class="ds-modal" id="modal-eliminar-expediente" aria-labelledby="mee-title">
+    <form class="ds-modal-box" method="post" id="form-eliminar-expediente">
+        {% csrf_token %}
+        <header class="ds-modal-header">
+            <h2 class="ds-h2" id="mee-title" style="font-size:18px; color:var(--ds-danger);">Eliminar expediente</h2>
+            <button class="ds-btn ds-btn-icon ds-btn-ghost" type="button" aria-label="Cerrar" data-cerrar-modal>
+                <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </header>
+        <div class="ds-modal-body">
+            <div class="ds-alert ds-alert-danger" style="margin-bottom:var(--ds-sp-4);">
+                <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+                <div>Se eliminará el expediente <b id="mee-folio"></b> con sus <b><span id="mee-personas">0</span> persona(s)</b>, evidencias y borradores de oficio. Esta acción no se puede deshacer.</div>
+            </div>
+            <div class="ds-field">
+                <label class="ds-label" for="mee-input">Escribe el nombre del extranjero (<b id="mee-nombre"></b>) para confirmar</label>
+                <input class="ds-input" type="text" name="confirmacion" id="mee-input" autocomplete="off" spellcheck="false" aria-describedby="mee-help">
+                <p class="ds-help" id="mee-help">El botón se habilita cuando el nombre coincide (sin importar mayúsculas).</p>
+            </div>
+        </div>
+        <footer class="ds-modal-footer">
+            <button type="button" class="ds-btn ds-btn-ghost" data-cerrar-modal>Cancelar</button>
+            <button type="submit" class="ds-btn ds-btn-danger" id="mee-submit" disabled>Eliminar expediente</button>
+        </footer>
+    </form>
+    <form method="dialog" class="ds-sr-only"><button>cerrar</button></form>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'oficios/eliminar_expediente.js' %}"></script>
 {% endblock %}

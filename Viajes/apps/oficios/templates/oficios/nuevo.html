@@ -1,14 +1,19 @@
 {% extends 'uploader/base_ds.html' %}
+{% load static %}
 {# ====================================================================
    OFICIOS — NUEVO EXPEDIENTE (o agregar personas a uno existente)
      context: form (BusquedaRegistrosForm), registros (uploader.Registro),
               buscando, destino (Expediente o None), limite.
    Al entrar se listan los SR con R o I de los vuelos de hoy: la fecha
    viene precargada y la casilla "Solo SR con R o I" marcada.
+   Clic en cualquier parte de la fila la elige (oficios/elegir_filas.js).
    Se eligen pasajeros del vuelo y sus datos se precargan; después se
    editan en el expediente. "Crear vacío" es para capturar todo a mano.
    ==================================================================== #}
 {% block title %}{% if destino %}Agregar personas{% else %}Nuevo expediente{% endif %} · Oficios · INM Viajes{% endblock %}
+
+{% block extra_css %}<link rel="stylesheet" href="{% static 'oficios/oficios.css' %}">{% endblock %}
+{% block extra_js %}<script src="{% static 'oficios/elegir_filas.js' %}"></script>{% endblock %}
 
 {% block content %}
 <div class="ds-container" style="display:flex; flex-direction:column; gap:var(--ds-sp-6);">
@@ -61,9 +66,9 @@
         {% if buscando %}
         <section class="ds-card" style="padding:0;">
             <div class="ds-table-wrap" tabindex="0" role="region" aria-label="Pasajeros" style="border:0;">
-                <table class="ds-table">
+                <table class="ds-table ofi-elegible">
                     <thead><tr>
-                        <th scope="col" style="width:44px;"><span class="sr-only">Elegir</span></th>
+                        <th scope="col" style="width:52px;">Elegir</th>
                         <th scope="col">Pasajero</th>
                         <th scope="col">Documento</th>
                         <th scope="col">País</th>
@@ -72,8 +77,8 @@
                     </tr></thead>
                     <tbody>
                         {% for r in registros %}
-                        <tr>
-                            <td><input type="checkbox" name="registros" value="{{ r.pk }}" id="reg-{{ r.pk }}" aria-label="Elegir a {{ r.nombre_pasajero }}"></td>
+                        <tr data-elegible>
+                            <td><input type="checkbox" class="ofi-elegir-check" name="registros" value="{{ r.pk }}" id="reg-{{ r.pk }}" aria-label="Elegir a {{ r.nombre_pasajero }}"></td>
                             <td style="font-weight:600;"><label for="reg-{{ r.pk }}" style="cursor:pointer;">{{ r.nombre_pasajero }}</label></td>
                             <td class="ds-tabular">{{ r.numero_documento|default:"—" }}</td>
                             <td>{{ r.codigo_pais_emision|default:"" }} {{ r.pais_emision|default:"" }}</td>

@@ -120,6 +120,33 @@ def agregar_registros(expediente, registros):
     return creadas
 
 
+def nombre_para_confirmar(expediente):
+    """Lo que hay que escribir para borrar el expediente: el nombre de su primera persona
+    (el que se ve en la lista) o, si está vacío, el folio."""
+    primera = next(iter(expediente.personas.all()), None)  # aprovecha el prefetch de la lista
+    return primera.nombre if primera else expediente.folio
+
+
+def confirmacion_valida(escrito, esperado):
+    """Sin distinguir mayúsculas ni espacios de más: «bao/shurui» vale por «BAO/SHURUI»."""
+    normalizar = lambda s: ' '.join((s or '').split()).casefold()  # noqa: E731
+    return bool(esperado) and normalizar(escrito) == normalizar(esperado)
+
+
+def eliminar_expediente(expediente):
+    """Borra el expediente con sus personas, evidencias y borradores (en cascada).
+    Si algún oficio ya está impreso no se borra: primero hay que reabrirlo, igual que al quitar a una persona."""
+    from ..models import Evidencia
+    if OficioInstancia.objects.filter(persona__expediente=expediente, estado=OficioInstancia.Estado.IMPRESO).exists():
+        raise ErrorOficio(f'{expediente.folio} tiene oficios impresos; reábrelos antes de eliminar el expediente.')
+    fotos = [e.foto for e in Evidencia.objects.filter(persona__expediente=expediente).exclude(foto='')]
+    with transaction.atomic():
+        expediente.delete()
+    # Los archivos se borran después: si la base de datos fallara, las fotos seguirían ahí.
+    for foto in fotos:
+        foto.delete(save=False)
+
+
 # ---------------------------------------------------------------- oficios
 
 def _historial(instancia, accion, usuario, detalle=''):

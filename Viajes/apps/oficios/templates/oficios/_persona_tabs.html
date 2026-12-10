@@ -1,0 +1,10 @@
+{% comment %} Selector de persona dentro de un paso (solo con 2+ personas; lo maneja expediente_pasos.js).
+   Parámetros: personas; familia (bool): agrega "Toda la familia" como primera opción. {% endcomment %}
+{% if personas|length > 1 %}
+<div class="ofi-tabs" role="group" aria-label="Persona">
+    {% if familia %}<button type="button" class="ofi-tab" data-elegir-persona="familia" aria-pressed="false">Toda la familia</button>{% endif %}
+    {% for p in personas %}
+    <button type="button" class="ofi-tab" data-elegir-persona="{{ p.pk }}" aria-pressed="false">{{ p.nombre }}</button>
+    {% endfor %}
+</div>
+{% endif %}
