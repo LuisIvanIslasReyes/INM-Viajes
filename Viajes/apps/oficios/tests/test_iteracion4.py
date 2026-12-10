@@ -214,6 +214,39 @@ class EvidenciasVistasTests(MediaTemporalMixin, TestCase):
         self.client.post(reverse('oficios:evidencia_quitar', args=[evidencia.pk]))
         self.assertFalse(Evidencia.objects.exists())
 
+    def test_campo_de_foto_pegar_arrastrar_tomar(self):
+        """El campo de foto usa el componente (pegar/arrastrar/seleccionar/tomar) sin cambiar el name del POST,
+        y en la edición deja reemplazar o quitar la foto guardada."""
+        prefijo = f'ev{self.e.persona.pk}_{self.p09.pk}'
+        resp = self.client.get(reverse('oficios:detalle', args=[self.e.persona.expediente_id]))
+        self.assertContains(resp, 'oficios/foto_captura.js')
+        self.assertContains(resp, f'name="{prefijo}-foto"')
+        self.assertContains(resp, 'capture="environment"')
+        self.assertContains(resp, 'pégala con Ctrl+V')
+
+        sin_foto = servicio.guardar_evidencia(Evidencia(persona=self.e.persona, plantilla=self.p09, verificacion_a='A'), self.aero)
+        resp = self.client.get(reverse('oficios:evidencia_editar', args=[sin_foto.pk]))
+        self.assertContains(resp, 'name="foto"')
+        self.assertNotContains(resp, 'name="foto-clear"')
+
+        con_foto = servicio.guardar_evidencia(Evidencia(persona=self.e.persona, plantilla=self.p09, verificacion_a='B',
+                                                        foto=SimpleUploadedFile('f.png', png(), 'image/png')), self.aero)
+        url = reverse('oficios:evidencia_editar', args=[con_foto.pk])
+        resp = self.client.get(url)
+        self.assertContains(resp, f'src="{con_foto.foto.url}"')
+        self.assertContains(resp, 'name="foto-clear"')
+        datos = {'verificacion_a': 'B', 'hora': '', 'respuesta': '', 'intentos': '', 'nota': '', 'orden': con_foto.orden}
+
+        # Reemplazar (lo que manda el JS al pegar o tomar la foto).
+        self.client.post(url, {**datos, 'foto': SimpleUploadedFile('pegada-20261210-101010.png', png(), 'image/png')})
+        con_foto.refresh_from_db()
+        self.assertIn('pegada-20261210-101010', con_foto.foto.name)
+
+        # Quitar la guardada.
+        self.client.post(url, {**datos, 'foto-clear': 'on'})
+        con_foto.refresh_from_db()
+        self.assertFalse(con_foto.foto)
+
     def test_foto_invalida_y_permisos(self):
         url = reverse('oficios:evidencia_agregar', args=[self.e.persona.pk, self.p09.pk])
         prefijo = f'ev{self.e.persona.pk}_{self.p09.pk}'

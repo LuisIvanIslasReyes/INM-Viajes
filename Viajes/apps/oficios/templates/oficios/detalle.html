@@ -8,7 +8,7 @@
    oficio puede cambiar sus testigos). Todo lo demás es por persona.
    Formularios hermanos, nunca anidados.
    ==================================================================== #}
-{% block title %}{{ expediente.folio }} · Oficios · INM Viajes{% endblock %}
+{% block title %}{{ expediente.folio }}{% if expediente.nombre_personas %} · {{ expediente.nombre_personas }}{% endif %} · Oficios · INM Viajes{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'oficios/oficios.css' %}">{% endblock %}
 
 {% block content %}
@@ -17,16 +17,35 @@
     <nav class="ds-crumbs" aria-label="Ruta de navegación">
         <ol>
             <li><a href="{% url 'oficios:lista' %}">Oficios</a></li>
-            <li aria-current="page">{{ expediente.folio }}</li>
+            <li aria-current="page">{{ expediente.folio }}{% if expediente.nombre_personas %} · {{ expediente.nombre_personas }}{% endif %}</li>
         </ol>
     </nav>
 
     <header style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:16px;">
         <div>
-            <h1 class="ds-h1">Expediente {{ expediente.folio }}</h1>
+            <h1 class="ds-h1 ofi-titulo-exp">
+                <span>Expediente {{ expediente.folio }}</span>
+                {% if expediente.nombre_personas %}<span class="ofi-titulo-sep" aria-hidden="true">·</span><span class="ofi-titulo-nombre">{{ expediente.nombre_personas }}</span>{% endif %}
+            </h1>
+            {# Quién es quién: para confirmar que se eligió a la persona correcta sin bajar hasta su tarjeta. #}
+            {% if personas %}
+            <ul class="ofi-quienes">
+                {% for p in personas %}
+                <li>
+                    <a href="#persona-{{ p.pk }}" class="ofi-quien-nombre">{{ p.nombre }}</a>
+                    <span class="ds-small ds-tabular">
+                        {% if p.documento %}Doc. {{ p.documento }}{% else %}Sin documento{% endif %}
+                        {% if p.nacionalidad %} · {{ p.nacionalidad }}{% endif %}
+                        {% if p.fecha_nacimiento %} · Nac. {{ p.fecha_nacimiento|date:"d/m/Y" }}{% endif %}
+                        {% if p.vuelo %} · Vuelo {{ p.vuelo }}{% if p.fecha_arribo %} del {{ p.fecha_arribo|date:"d/m/Y" }}{% endif %}{% endif %}
+                    </span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
             <p class="ds-small" style="margin-top:4px;">
                 Creado el {{ expediente.creado_en|date:"d/m/Y H:i" }}{% if expediente.creado_por %} por {{ expediente.creado_por.username }}{% endif %} ·
-                <span class="ds-badge{% if expediente.resultado == 'RECHAZO' %} ds-badge-danger{% elif expediente.resultado == 'INTERNACION' %} ds-badge-success{% endif %}">{{ expediente.get_resultado_display }}</span>
+                <span class="ds-badge{% if expediente.resultado == 'RECHAZO' %} ds-badge-danger{% elif expediente.resultado == 'INTERNACION' %} ds-badge-info{% endif %}">{{ expediente.get_resultado_display }}</span>
             </p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -173,4 +192,5 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'oficios/autocompletar_empleado.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'oficios/autocompletar_empleado.js' %}"></script>
+<script src="{% static 'oficios/foto_captura.js' %}"></script>{% endblock %}

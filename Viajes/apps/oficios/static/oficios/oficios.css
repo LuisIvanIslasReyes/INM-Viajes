@@ -68,3 +68,33 @@
 .ofi-evidencia-foto { width: 96px; height: 72px; object-fit: cover; border-radius: var(--ds-radius-sm, 6px); border: 1px solid var(--ds-border); background: var(--ds-bg-sunken); }
 .ofi-evidencia-sin-foto { display: flex; align-items: center; justify-content: center; font-size: var(--ds-text-xs); color: var(--ds-text-muted); }
 .ofi-camara { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+
+/* Campo de foto: pegar / seleccionar / arrastrar / tomar (oficios/_foto_captura.html + foto_captura.js) */
+.ofi-foto { display: flex; flex-direction: column; gap: var(--ds-sp-1); }
+.ofi-foto [hidden] { display: none !important; }  /* .ds-dropzone y los flex de abajo ganarían al [hidden] nativo */
+.ofi-foto-zona { min-height: 150px; padding: var(--ds-sp-5, 20px); }
+.ofi-foto-zona:focus-visible { outline: none; box-shadow: var(--ds-focus-ring); border-color: var(--ds-guinda-600); }
+.ofi-foto-vacia { display: flex; flex-direction: column; align-items: center; gap: var(--ds-sp-2); }
+.ofi-foto-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: var(--ds-sp-1); }
+.ofi-foto-lista { display: flex; align-items: center; gap: var(--ds-sp-4); width: 100%; text-align: left; cursor: default; }
+.ofi-foto-zona:has(.ofi-foto-lista:not([hidden])) { cursor: default; border-style: solid; }
+.ofi-foto-preview { width: 160px; height: 120px; object-fit: contain; flex-shrink: 0; border-radius: var(--ds-radius-md); border: 1px solid var(--ds-border); background: var(--ds-bg-surface); }
+.ofi-foto-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ofi-foto-info [data-foto-nombre] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) {
+    .ofi-foto-lista { flex-direction: column; align-items: stretch; text-align: center; }
+    .ofi-foto-preview { width: 100%; height: 200px; }
+    .ofi-foto-info .ofi-foto-botones { justify-content: center !important; }
+}
+/* Ventana de la webcam */
+.ofi-webcam-marco { background: #000; border-radius: var(--ds-radius-md); overflow: hidden; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; max-height: 60dvh; }
+.ofi-webcam-marco video, .ofi-webcam-marco img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* Encabezado del expediente: folio + nombre de la persona y datos para confirmar que es quien se eligió */
+.ofi-titulo-exp { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; }
+.ofi-titulo-sep { color: var(--ds-text-muted); font-weight: 400; }
+.ofi-titulo-nombre { color: var(--ds-guinda-700); overflow-wrap: anywhere; }
+.ofi-quienes { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ofi-quienes li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.ofi-quien-nombre { font-weight: 600; color: var(--ds-text); text-decoration: none; }
+.ofi-quien-nombre:hover { text-decoration: underline; }

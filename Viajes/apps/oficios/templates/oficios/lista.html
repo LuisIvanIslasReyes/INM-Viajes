@@ -60,7 +60,7 @@
                         <td>
                             {% for p in exp.personas.all %}{{ p.nombre }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="ds-small">Sin personas</span>{% endfor %}
                         </td>
-                        <td><span class="ds-badge{% if exp.resultado == 'RECHAZO' %} ds-badge-danger{% elif exp.resultado == 'INTERNACION' %} ds-badge-success{% endif %}">{{ exp.get_resultado_display }}</span></td>
+                        <td><span class="ds-badge{% if exp.resultado == 'RECHAZO' %} ds-badge-danger{% elif exp.resultado == 'INTERNACION' %} ds-badge-info{% endif %}">{{ exp.get_resultado_display }}</span></td>
                         <td>{{ exp.firmante.nombre_para_oficio|default:"—" }}</td>
                     </tr>
                     {% empty %}

@@ -41,7 +41,7 @@ class BusquedaRegistrosForm(forms.Form):
     q = forms.CharField(label='Nombre o documento', required=False)
     vuelo = forms.CharField(label='Vuelo', required=False)
     fecha = forms.DateField(label='Fecha del vuelo', required=False, widget=FechaInput())
-    solo_marcados = forms.BooleanField(label='Solo marcados SR o R', required=False, initial=True)
+    solo_marcados = forms.BooleanField(label='Solo SR con R o I', required=False, initial=True)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

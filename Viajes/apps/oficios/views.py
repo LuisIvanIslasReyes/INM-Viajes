@@ -3,12 +3,16 @@ Vistas de Oficios. Solo SuperUser y Aeropuerto (`flujo_principal_required`).
 
 Las reglas viven en services/expedientes.py; aquí solo hay formularios y redirecciones.
 """
+import datetime
+
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Count, Prefetch, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
 from apps.cuentas.roles import flujo_principal_required
@@ -67,9 +71,13 @@ def _buscar_registros(form):
     if datos.get('vuelo'):
         qs = qs.filter(vuelo_numero__icontains=datos['vuelo'].strip())
     if datos.get('fecha'):
-        qs = qs.filter(vuelo_fecha__date=datos['fecha'])
+        # Rango del día local en vez de __date: MySQL sin tablas de zonas horarias
+        # convierte vuelo_fecha a NULL con CONVERT_TZ y no encontraría nada.
+        inicio = timezone.make_aware(datetime.datetime.combine(datos['fecha'], datetime.time.min))
+        qs = qs.filter(vuelo_fecha__gte=inicio, vuelo_fecha__lt=inicio + datetime.timedelta(days=1))
     if datos.get('solo_marcados'):
-        qs = qs.filter(Q(segunda_revision=True) | Q(rechazado=True))
+        # Los que pasaron a segunda revisión y ahí se rechazaron o se internaron.
+        qs = qs.filter(Q(segunda_revision=True) & (Q(rechazado=True) | Q(internacion=True)))
     return qs.order_by('-vuelo_fecha', 'nombre_pasajero')[:LIMITE_REGISTROS]
 
 
@@ -96,7 +104,10 @@ def nuevo(request):
 
     datos = request.GET.copy()
     if 'buscar' not in datos:
+        # Al entrar: los SR con R o I de los vuelos de hoy (lo del momento, no todo el historial).
         datos['solo_marcados'] = 'on'
+        if not any((datos.get(c) or '').strip() for c in ('q', 'vuelo', 'fecha')):
+            datos['fecha'] = timezone.localdate().isoformat()
     form = BusquedaRegistrosForm(datos)
     buscando = any((datos.get(c) or '').strip() for c in ('q', 'vuelo', 'fecha'))
     registros = _buscar_registros(form) if buscando else []
@@ -444,15 +455,31 @@ def oficio_docx(request, pk):
     return respuesta
 
 
+AVISO_SIN_PDF_INLINE = (
+    '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Vista previa</title></head>'
+    '<body style="font-family:sans-serif;padding:2rem;color:#555">'
+    '<p><strong>No se pudo generar la vista previa en PDF.</strong></p>'
+    '<p>LibreOffice no está disponible o tardó demasiado. Descarga el Word o vuelve a intentarlo.</p>'
+    '</body></html>'
+)
+
+
+# SAMEORIGIN: la vista previa se carga en un <iframe> de la página del oficio, y en
+# producción X_FRAME_OPTIONS = 'DENY' (igual que redacciones:preview).
+@xframe_options_sameorigin
 @flujo_principal_required
 def oficio_pdf(request, pk):
     instancia = _oficio_o_404(pk)
+    inline = request.GET.get('inline') == '1'
     pdf = docx_a_pdf(servicio.docx_de(instancia))
     if pdf is None:
+        if inline:
+            # Dentro del iframe: un aviso corto en lugar de toda la página del oficio.
+            return HttpResponse(AVISO_SIN_PDF_INLINE)
         messages.error(request, 'No se pudo generar el PDF (LibreOffice no está disponible). Descarga el Word.')
         return redirect('oficios:oficio', pk=pk)
     respuesta = HttpResponse(pdf, content_type='application/pdf')
-    modo = 'inline' if request.GET.get('inline') == '1' else 'attachment'
+    modo = 'inline' if inline else 'attachment'
     respuesta['Content-Disposition'] = f'{modo}; filename="{servicio.nombre_archivo(instancia, "pdf")}"'
     return respuesta
 
