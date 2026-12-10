@@ -490,9 +490,13 @@ async function copiarCanvasComoImagen(canvas, nombreDescarga, mensajeExito) {
     }
 }
 
-async function capturarYCopiar(nodoId, btnId, nombreDescarga, mensajeExito) {
+/* Nodo a capturar de la tabla: la tarjeta (no el wrapper #tabla-capture, que
+   ocupa todo el ancho y deja márgenes blancos a los lados de la imagen). */
+const SELECTOR_CAPTURA_TABLA = '#tabla-capture .inadmitidos-table-card';
+
+async function capturarYCopiar(selector, btnId, nombreDescarga, mensajeExito) {
     const btn = document.getElementById(btnId);
-    const nodo = document.getElementById(nodoId);
+    const nodo = document.querySelector(selector);
     if (!nodo) return;
 
     const textoOriginal = btn.innerHTML;
@@ -515,7 +519,7 @@ async function capturarYCopiar(nodoId, btnId, nombreDescarga, mensajeExito) {
 
 function copiarImagen() {
     return capturarYCopiar(
-        'tabla-capture',
+        SELECTOR_CAPTURA_TABLA,
         'btn-copiar-imagen',
         'inadmitidos.png',
         'Tabla copiada. Pégala donde necesites.'
@@ -530,7 +534,7 @@ function copiarComentariosImagen() {
         return;
     }
     return capturarYCopiar(
-        'motivos-capture',
+        '#motivos-capture',
         'btn-copiar-comentarios-img',
         'comentarios.png',
         'Imagen de comentarios copiada.'
@@ -541,7 +545,7 @@ function copiarComentariosImagen() {
 
 async function copiarTodo() {
     const btn = document.getElementById('btn-copiar-todo');
-    const nodoTabla = document.getElementById('tabla-capture');
+    const nodoTabla = document.querySelector(SELECTOR_CAPTURA_TABLA);
     if (!nodoTabla) return;
 
     const textoOriginal = btn.innerHTML;
