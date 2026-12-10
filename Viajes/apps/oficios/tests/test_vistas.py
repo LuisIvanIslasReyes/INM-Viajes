@@ -1,9 +1,11 @@
+import datetime
 import shutil
 from unittest import mock, skipUnless
 
 from django.conf import settings
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from ..models import Expediente, OficioInstancia, PersonaExpediente, PlantillaOficio
 from ..services import expedientes as servicio
@@ -57,7 +59,7 @@ class ExpedienteVistasTests(TestCase):
         marcado = registro(self.aero, 'ZHANG WEI PRUEBA', r=True)
         registro(self.aero, 'SIN MARCAS PRUEBA', sr=False)
         resp = self.client.get(reverse('oficios:nuevo'), {'q': 'prueba'})
-        self.assertEqual([r.pk for r in resp.context['registros']], [marcado.pk])  # solo SR/R por defecto
+        self.assertEqual([r.pk for r in resp.context['registros']], [marcado.pk])  # solo SR con R o I por defecto
         resp = self.client.get(reverse('oficios:nuevo'), {'q': 'prueba', 'buscar': '1'})  # sin la casilla
         self.assertEqual(len(resp.context['registros']), 2)
 
@@ -65,6 +67,20 @@ class ExpedienteVistasTests(TestCase):
         exp = Expediente.objects.get()
         self.assertRedirects(resp, reverse('oficios:detalle', args=[exp.pk]), fetch_redirect_response=False)
         self.assertEqual(exp.personas.get().nombre, 'ZHANG WEI PRUEBA')
+
+    def test_por_defecto_lista_sr_con_r_o_i_de_hoy(self):
+        hoy = timezone.make_aware(datetime.datetime.combine(timezone.localdate(), datetime.time(9, 30)))
+        rechazo = registro(self.aero, 'SR Y R', r=True, vuelo_fecha=hoy)
+        internacion = registro(self.aero, 'SR E I', pi=True, vuelo_fecha=hoy)
+        registro(self.aero, 'SOLO SR', vuelo_fecha=hoy)
+        registro(self.aero, 'R SIN SR', sr=False, r=True, vuelo_fecha=hoy)
+        registro(self.aero, 'I SIN SR', sr=False, pi=True, vuelo_fecha=hoy)
+        registro(self.aero, 'SR Y R DE OTRO DIA', r=True)  # vuelo del 24/11/2026
+        resp = self.client.get(reverse('oficios:nuevo'))  # sin escribir nada
+        self.assertEqual(resp.context['form']['fecha'].value(), timezone.localdate().isoformat())
+        self.assertEqual({r.pk for r in resp.context['registros']}, {rechazo.pk, internacion.pk})
+        resp = self.client.get(reverse('oficios:nuevo'), {'buscar': '1'})  # sin criterios no lista nada
+        self.assertFalse(resp.context['buscando'])
 
     def test_sin_elegir_no_crea_salvo_vacio(self):
         self.client.post(reverse('oficios:nuevo'), {})
@@ -78,6 +94,21 @@ class ExpedienteVistasTests(TestCase):
         resp = self.client.post(reverse('oficios:nuevo'), {'expediente': exp.pk, 'registros': [r.pk]})
         self.assertRedirects(resp, reverse('oficios:detalle', args=[exp.pk]), fetch_redirect_response=False)
         self.assertEqual(exp.personas.get().nombre, 'NUEVO PRUEBA')
+
+    def test_encabezado_con_el_nombre_junto_al_folio(self):
+        e = Escenario(self.aero)
+        url = reverse('oficios:detalle', args=[e.expediente.pk])
+        resp = self.client.get(url)
+        self.assertContains(resp, f'<title>{e.expediente.folio} · WANG PRUEBA · Oficios')
+        self.assertContains(resp, '<span class="ofi-titulo-nombre">WANG PRUEBA</span>', html=False)
+        self.assertContains(resp, 'Doc. EG2830939')  # datos para confirmar que es la persona
+        self.assertContains(resp, 'Vuelo HU7925')
+
+        PersonaExpediente.objects.create(expediente=e.expediente, nombre='LI PRUEBA', orden=2)
+        resp = self.client.get(url)
+        self.assertContains(resp, '<span class="ofi-titulo-nombre">WANG PRUEBA y 1 más</span>', html=False)
+        self.assertContains(resp, f'href="#persona-{e.persona.pk}"')
+        self.assertContains(resp, 'Sin documento')  # LI no trae documento
 
     def test_firmas(self):
         e = Escenario(self.aero)
@@ -181,6 +212,7 @@ class OficioVistasTests(MediaTemporalMixin, TestCase):
             resp = self.client.get(reverse('oficios:oficio_pdf', args=[self.oficio.pk]), {'inline': '1'})
         self.assertEqual((resp['Content-Type'], resp.content), ('application/pdf', b'%PDF-1.7'))
         self.assertTrue(resp['Content-Disposition'].startswith('inline;'))
+        self.assertEqual(resp.headers.get('X-Frame-Options'), 'SAMEORIGIN')
 
         self.client.post(reverse('oficios:oficio_reabrir', args=[self.oficio.pk]), {'motivo': 'Corregir sala'})
         self.oficio.refresh_from_db()
@@ -198,6 +230,20 @@ class OficioVistasTests(MediaTemporalMixin, TestCase):
         with mock.patch('apps.oficios.views.docx_a_pdf', return_value=None):
             resp = self.client.get(reverse('oficios:oficio_pdf', args=[self.oficio.pk]), follow=True)
         self.assertContains(resp, 'No se pudo generar el PDF')
+
+    @override_settings(X_FRAME_OPTIONS='DENY')
+    def test_vista_previa_embebible_con_deny_global(self):
+        url = reverse('oficios:oficio_pdf', args=[self.oficio.pk])
+        with mock.patch('apps.oficios.views.docx_a_pdf', return_value=b'%PDF-1.7'):
+            resp = self.client.get(url, {'inline': '1'})
+        self.assertEqual(resp.headers.get('X-Frame-Options'), 'SAMEORIGIN')
+
+    def test_vista_previa_sin_libreoffice_avisa_en_el_iframe(self):
+        with mock.patch('apps.oficios.views.docx_a_pdf', return_value=None):
+            resp = self.client.get(reverse('oficios:oficio_pdf', args=[self.oficio.pk]), {'inline': '1'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'No se pudo generar la vista previa en PDF')
+        self.assertEqual(resp.headers.get('X-Frame-Options'), 'SAMEORIGIN')
 
     def test_eliminar_solo_borradores(self):
         servicio.imprimir(self.oficio, self.aero)

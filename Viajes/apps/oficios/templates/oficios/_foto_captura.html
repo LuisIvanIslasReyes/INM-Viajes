@@ -1,0 +1,49 @@
+{% comment %} Campo de foto con 4 formas de cargarla: pegar (Ctrl+V), seleccionar archivo, arrastrar y tomarla en el momento.
+   Parámetros: campo (BoundField del ImageField), foto_actual (FieldFile de la foto guardada, opcional).
+   El <input type="file"> real conserva el name del form: el JS de oficios/foto_captura.js solo le pone el archivo
+   (DataTransfer), así que la vista no cambia. Sin JS queda el input nativo visible. {% endcomment %}
+<div class="ofi-foto" data-foto-captura data-max-mb="15">
+    <span class="ds-label" id="{{ campo.id_for_label }}_lbl">{{ campo.label|capfirst }}</span>
+
+    {# Sin JS: input nativo. Con JS se oculta y se usa la zona. #}
+    <input type="file" name="{{ campo.html_name }}" id="{{ campo.id_for_label }}" accept="image/jpeg,image/png,image/webp"
+           class="ds-input ofi-foto-input" data-foto-input aria-labelledby="{{ campo.id_for_label }}_lbl">
+    {% if foto_actual %}
+    {# Lo lee ClearableFileInput: marcarlo borra la foto guardada al guardar. #}
+    <input type="checkbox" name="{{ campo.html_name }}-clear" id="{{ campo.id_for_label }}-clear" data-foto-clear class="ofi-foto-clear">
+    <label for="{{ campo.id_for_label }}-clear" class="ds-small ofi-foto-clear">Quitar la foto guardada</label>
+    {% endif %}
+    {# Solo celular/tablet: abre la cámara nativa (funciona también sin HTTPS). Sin name: no se envía. #}
+    <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="ds-sr-only" data-foto-nativa tabindex="-1" aria-hidden="true">
+
+    <div class="ds-dropzone ofi-foto-zona" data-foto-zona tabindex="0" role="group" aria-labelledby="{{ campo.id_for_label }}_lbl"
+         aria-describedby="{{ campo.id_for_label }}_ayuda" hidden>
+        <div class="ofi-foto-vacia" data-foto-vacia {% if foto_actual %}hidden{% endif %}>
+            <svg class="ds-icon ds-icon-lg" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
+            <strong>Arrastra la foto aquí o pégala con Ctrl+V</strong>
+            <span class="ds-small" id="{{ campo.id_for_label }}_ayuda" data-foto-ayuda>JPG, PNG o WEBP · máx 15 MB</span>
+            <div class="ofi-foto-botones">
+                <button type="button" class="ds-btn ds-btn-sm ds-btn-secondary" data-foto-elegir>
+                    <svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>Seleccionar archivo
+                </button>
+                <button type="button" class="ds-btn ds-btn-sm ds-btn-secondary" data-foto-tomar>
+                    <svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>Tomar foto
+                </button>
+            </div>
+        </div>
+        <div class="ofi-foto-lista" data-foto-lista {% if not foto_actual %}hidden{% endif %}>
+            <img data-foto-preview alt="Vista previa de la foto" class="ofi-foto-preview" {% if foto_actual %}src="{{ foto_actual.url }}"{% endif %}>
+            <div class="ofi-foto-info">
+                <p style="margin:0; font-weight:600;" data-foto-nombre>{% if foto_actual %}Foto guardada{% endif %}</p>
+                <p class="ds-small" style="margin:0;" data-foto-detalle>{% if foto_actual %}Pega, arrastra o elige otra para reemplazarla.{% endif %}</p>
+                <div class="ofi-foto-botones" style="justify-content:flex-start;">
+                    <button type="button" class="ds-btn ds-btn-sm ds-btn-secondary" data-foto-elegir>Cambiar</button>
+                    <button type="button" class="ds-btn ds-btn-sm ds-btn-secondary" data-foto-tomar>Tomar otra</button>
+                    <button type="button" class="ds-btn ds-btn-sm ds-btn-danger-ghost" data-foto-quitar>Quitar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <p class="ds-error-text" data-foto-error role="alert" hidden></p>
+    {% if campo.errors %}<p class="ds-error-text">{{ campo.errors|striptags }}</p>{% endif %}
+</div>

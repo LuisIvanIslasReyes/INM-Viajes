@@ -22,6 +22,7 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 ASSETS = Path(__file__).resolve().parent / 'assets'
 HOJA_MEMBRETADA_DEFAULT = ASSETS / 'hoja_membretada_2026.png'
@@ -293,6 +294,16 @@ class Expediente(models.Model):
 
     def __str__(self):
         return self.folio or f'Expediente {self.pk}'
+
+    @cached_property
+    def nombre_personas(self):
+        """«CHEN/ZIQIAOMR» o «CHEN/ZIQIAOMR y 2 más»: para reconocer el expediente sin memorizar el folio.
+        Usa personas.all() (aprovecha un prefetch si lo hay) y se calcula una vez por objeto."""
+        personas = list(self.personas.all())
+        if not personas:
+            return ''
+        extra = len(personas) - 1
+        return personas[0].nombre + (f' y {extra} más' if extra else '')
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)

@@ -6,7 +6,7 @@
    Un solo Word/PDF con los oficios elegidos, por persona y luego por número.
    Los impresos salen con lo congelado; los borradores, con los datos actuales.
    ==================================================================== #}
-{% block title %}Paquete · {{ expediente.folio }} · Oficios · INM Viajes{% endblock %}
+{% block title %}Paquete · {{ expediente.folio }}{% if expediente.nombre_personas %} · {{ expediente.nombre_personas }}{% endif %} · Oficios · INM Viajes{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'oficios/oficios.css' %}">{% endblock %}
 
 {% block content %}
@@ -14,7 +14,7 @@
     <nav class="ds-crumbs" aria-label="Ruta de navegación">
         <ol>
             <li><a href="{% url 'oficios:lista' %}">Oficios</a></li>
-            <li><a href="{% url 'oficios:detalle' expediente.pk %}">{{ expediente.folio }}</a></li>
+            <li><a href="{% url 'oficios:detalle' expediente.pk %}">{{ expediente.folio }}{% if expediente.nombre_personas %} · {{ expediente.nombre_personas }}{% endif %}</a></li>
             <li aria-current="page">Paquete</li>
         </ol>
     </nav>

@@ -44,11 +44,12 @@
             {% csrf_token %}
             <p style="margin:0; font-weight:600;">Agregar evidencia</p>
             <div class="ofi-grid-campos">
-                {% for campo in sec.form %}{% if campo.name != 'orden' %}
+                {% for campo in sec.form %}{% if campo.name == 'foto' %}
+                <div style="grid-column:1 / -1;">{% include 'oficios/_foto_captura.html' with campo=campo %}</div>
+                {% elif campo.name != 'orden' %}
                 <div class="ds-field"{% if campo.name == 'nota' or campo.name == 'verificacion_a' %} style="grid-column:1 / -1;"{% endif %}>
                     <label class="ds-label" for="{{ campo.id_for_label }}">{{ campo.label|capfirst }}</label>
                     {{ campo }}
-                    {% if campo.name == 'foto' %}<p class="ds-help">En el celular abre la cámara. JPG, PNG o WEBP.</p>{% endif %}
                 </div>
                 {% endif %}{% endfor %}
             </div>

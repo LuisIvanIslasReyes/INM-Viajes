@@ -3,6 +3,8 @@
    OFICIOS — NUEVO EXPEDIENTE (o agregar personas a uno existente)
      context: form (BusquedaRegistrosForm), registros (uploader.Registro),
               buscando, destino (Expediente o None), limite.
+   Al entrar se listan los SR con R o I de los vuelos de hoy: la fecha
+   viene precargada y la casilla "Solo SR con R o I" marcada.
    Se eligen pasajeros del vuelo y sus datos se precargan; después se
    editan en el expediente. "Crear vacío" es para capturar todo a mano.
    ==================================================================== #}
@@ -21,7 +23,7 @@
 
     <header>
         <h1 class="ds-h1">{% if destino %}Agregar personas a {{ destino.folio }}{% else %}Nuevo expediente{% endif %}</h1>
-        <p class="ds-small" style="margin-top:4px;">Busca a los pasajeros en los vuelos cargados y elige a los de la familia. Sus datos se precargan y después se pueden corregir.</p>
+        <p class="ds-small" style="margin-top:4px;">Al entrar se listan los pasajeros de los vuelos de hoy con segunda revisión (SR) y rechazo (R) o internación (I). Cambia la fecha o busca por nombre, documento o vuelo y elige a los de la familia. Sus datos se precargan y después se pueden corregir.</p>
     </header>
 
     <section class="ds-card">
@@ -77,13 +79,16 @@
                             <td>{{ r.codigo_pais_emision|default:"" }} {{ r.pais_emision|default:"" }}</td>
                             <td class="ds-tabular">{{ r.vuelo_numero }} · {{ r.vuelo_fecha|date:"d/m/Y" }}</td>
                             <td>
-                                {% if r.segunda_revision %}<span class="ds-badge ds-badge-info">SR</span>{% endif %}
-                                {% if r.rechazado %}<span class="ds-badge ds-badge-danger">R</span>{% endif %}
-                                {% if r.internacion %}<span class="ds-badge ds-badge-success">PI</span>{% endif %}
+                                {# Mismos colores e íconos que las columnas SR / R / I del listado de registros (admin_list). #}
+                                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                    {% if r.segunda_revision %}<span class="ds-badge ds-badge-success" title="SR"><svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>Segunda revisión</span>{% endif %}
+                                    {% if r.rechazado %}<span class="ds-badge ds-badge-danger" title="R"><svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>Rechazo</span>{% endif %}
+                                    {% if r.internacion %}<span class="ds-badge ds-badge-info" title="I"><svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>Internación</span>{% endif %}
+                                </div>
                             </td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="6"><div class="ds-empty"><h3 class="ds-h3">Sin pasajeros</h3><p class="ds-empty-desc">Ajusta la búsqueda o quita el filtro "Solo marcados SR o R".</p></div></td></tr>
+                        <tr><td colspan="6"><div class="ds-empty"><h3 class="ds-h3">Sin pasajeros</h3><p class="ds-empty-desc">Ajusta la búsqueda o quita el filtro "Solo SR con R o I".</p></div></td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

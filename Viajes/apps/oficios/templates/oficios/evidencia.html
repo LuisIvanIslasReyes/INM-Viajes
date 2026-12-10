@@ -3,6 +3,7 @@
 {# OFICIOS — EDITAR UNA EVIDENCIA. context: evidencia, form (EvidenciaForm), persona, plantilla, bloqueada. #}
 {% block title %}Evidencia · {{ persona.nombre }} · Oficios · INM Viajes{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'oficios/oficios.css' %}">{% endblock %}
+{% block extra_js %}<script src="{% static 'oficios/foto_captura.js' %}"></script>{% endblock %}
 
 {% block content %}
 <div class="ds-container-form" style="max-width:760px; display:flex; flex-direction:column; gap:var(--ds-sp-6);">
@@ -19,15 +20,16 @@
     <form method="post" enctype="multipart/form-data" class="ds-card">
         <div class="ds-card-body" style="display:flex; flex-direction:column; gap:var(--ds-sp-4);">
             {% csrf_token %}
-            {% if evidencia.foto %}<img src="{{ evidencia.foto.url }}" alt="Foto actual" style="max-height:260px; max-width:100%; object-fit:contain; align-self:center; border:1px solid var(--ds-border); border-radius:var(--ds-radius-md);">{% endif %}
             <div class="ofi-grid-campos">
-                {% for campo in form %}
-                <div class="ds-field"{% if campo.name == 'nota' or campo.name == 'verificacion_a' or campo.name == 'foto' %} style="grid-column:1 / -1;"{% endif %}>
+                {% for campo in form %}{% if campo.name == 'foto' %}
+                <div style="grid-column:1 / -1;">{% include 'oficios/_foto_captura.html' with campo=campo foto_actual=evidencia.foto %}</div>
+                {% else %}
+                <div class="ds-field"{% if campo.name == 'nota' or campo.name == 'verificacion_a' %} style="grid-column:1 / -1;"{% endif %}>
                     <label class="ds-label" for="{{ campo.id_for_label }}">{{ campo.label|capfirst }}</label>
                     {{ campo }}
                     {% if campo.errors %}<p class="ds-error-text">{{ campo.errors|striptags }}</p>{% endif %}
                 </div>
-                {% endfor %}
+                {% endif %}{% endfor %}
             </div>
             <div style="display:flex; gap:8px;">
                 {% if not bloqueada %}<button type="submit" class="ds-btn ds-btn-primary">Guardar</button>{% endif %}
