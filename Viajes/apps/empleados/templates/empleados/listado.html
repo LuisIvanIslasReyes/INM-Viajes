@@ -1,12 +1,14 @@
 {% extends 'uploader/base_ds.html' %}
 {# ====================================================================
    EMPLEADOS — LISTADO (réplica local del catálogo de la Estancia)
+     Solo SuperUser (la vista usa superusuario_required).
      context: page_obj, total, busqueda (q), municipio, municipios
               [(id, nombre)], fundamentos (FundamentoPlaza activos),
               inactivos, querystring, ultima_ok,
-              ultimo_intento (SincronizacionEmpleados), puede_gestionar.
+              ultimo_intento (SincronizacionEmpleados).
    Los datos se corrigen en la Estancia (RRHH), no aquí. Lo único propio de
-   Viajes es "firmante habitual" y el fundamento asignado a mano.
+   Viajes es "firmante habitual" (solo ellos se pueden elegir como firmante o
+   testigo en Oficios) y el fundamento asignado a mano.
    ==================================================================== #}
 {% block title %}Empleados · INM Viajes{% endblock %}
 
@@ -35,7 +37,6 @@
                 </p>
                 {% endif %}
             </div>
-            {% if puede_gestionar %}
             <form method="post" action="{% url 'empleados:sincronizar' %}">
                 {% csrf_token %}
                 <button type="submit" class="ds-btn ds-btn-secondary">
@@ -43,7 +44,6 @@
                     Sincronizar ahora
                 </button>
             </form>
-            {% endif %}
         </div>
     </section>
 
@@ -123,7 +123,6 @@
                                 {% else %}
                                 <span class="ds-small" style="color:var(--ds-text-muted);">—</span>
                                 {% endif %}
-                                {% if puede_gestionar %}
                                 <details>
                                     <summary class="ds-small" style="cursor:pointer; color:var(--ds-link);">Cambiar</summary>
                                     {# Opción vacía = el de su plaza; las demás lo fijan a mano (gana sobre la plaza). #}
@@ -142,7 +141,6 @@
                                         <button type="submit" class="ds-btn ds-btn-sm ds-btn-secondary">Guardar</button>
                                     </form>
                                 </details>
-                                {% endif %}
                             </div>
                             {% endwith %}
                         </td>
@@ -156,20 +154,16 @@
                         </td>
                         <td>
                             <div class="ds-td-actions">
-                                {% if puede_gestionar %}
                                 <form method="post" action="{% url 'empleados:alternar_firmante' e.pk %}">
                                     {% csrf_token %}
                                     <input type="hidden" name="querystring" value="{{ request.GET.urlencode }}">
                                     <button type="submit" class="ds-btn ds-btn-sm {% if e.firmante_habitual %}ds-btn-primary{% else %}ds-btn-ghost{% endif %}"
                                             aria-pressed="{% if e.firmante_habitual %}true{% else %}false{% endif %}"
-                                            title="{% if e.firmante_habitual %}Quitar de firmantes habituales{% else %}Marcar como firmante habitual{% endif %}">
+                                            title="{% if e.firmante_habitual %}Quitar de firmantes habituales (ya no podrá elegirse como firmante ni testigo){% else %}Marcar como firmante habitual (podrá elegirse como firmante o testigo en Oficios){% endif %}">
                                         <svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                                         {% if e.firmante_habitual %}Sí{% else %}No{% endif %}
                                     </button>
                                 </form>
-                                {% elif e.firmante_habitual %}
-                                <span class="ds-badge ds-badge-success">Sí</span>
-                                {% endif %}
                             </div>
                         </td>
                     </tr>

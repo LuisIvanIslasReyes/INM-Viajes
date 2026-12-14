@@ -58,7 +58,7 @@
     {% if errores and instancia.editable %}
     <div class="ds-alert ds-alert-danger">
         <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
-        <div><strong>No se puede marcar como impreso:</strong><ul style="margin:4px 0 0; padding-left:18px;">{% for e in errores %}<li>{{ e }}{% if 'Empleados' in e %} <a href="{% url 'empleados:listado' %}">Ir a Empleados</a>{% elif 'firmante' in e or 'testigos' in e %} <a href="{% url 'oficios:detalle' expediente.pk %}">Ir al expediente</a>{% endif %}</li>{% endfor %}</ul></div>
+        <div><strong>No se puede marcar como impreso:</strong><ul style="margin:4px 0 0; padding-left:18px;">{% for e in errores %}<li>{{ e }}{% if 'Empleados' in e %}{% if request.user.is_superuser %} <a href="{% url 'empleados:listado' %}">Ir a Empleados</a>{% endif %}{% elif 'firmante' in e or 'testigos' in e %} <a href="{% url 'oficios:detalle' expediente.pk %}">Ir al expediente</a>{% endif %}</li>{% endfor %}</ul></div>
     </div>
     {% endif %}
     {% for a in avisos %}

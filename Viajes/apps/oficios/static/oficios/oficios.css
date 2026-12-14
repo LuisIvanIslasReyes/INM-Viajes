@@ -215,6 +215,12 @@ a.ofi-persona-item:hover { background: var(--ds-hover-bg); }
 .ofi-motivo.is-falta .ofi-motivo-ayuda { color: var(--ds-on-warning, #6B4409); }
 .ofi-motivo-ayuda .ds-icon { color: var(--ds-warning, #8C5A10); }
 
+/* Número de acta: vista previa en vivo de cómo sale en el oficio; el consecutivo resaltado */
+.ofi-acta-vista { font-variant-numeric: tabular-nums; }
+.ofi-acta-texto { white-space: nowrap; }
+.ofi-acta-vista mark { padding: 0 2px; border-radius: 3px; font-weight: 600; color: var(--ds-text, inherit); background: var(--ds-warning-container, #FBF0DC); }
+.ofi-acta-vista.is-vacio mark { font-weight: 400; color: var(--ds-text-3); background: var(--ds-bg-sunken); }
+
 /* Paso 2: 2×2 con ancho cómodo para los nombres */
 .ofi-firmas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-sp-2) var(--ds-sp-6); max-width: 980px; }
 

@@ -1,7 +1,9 @@
 from django import forms
+from django.utils import timezone
 
 from apps.empleados.models import Empleado
 
+from .actas import DIGITOS_ACTA, MAXIMO_ACTA, PREFIJO_ACTA, consecutivo_de_acta, formatear_acta, numero_relleno
 from .models import (
     Evidencia,
     Expediente,
@@ -31,9 +33,13 @@ class FechaInput(forms.DateInput):
 
 
 def _empleado_field(etiqueta):
+    """Firmante o testigo: solo empleados activos marcados como firmante habitual."""
     return forms.ModelChoiceField(
-        queryset=Empleado.objects.filter(activo=True), required=False,
+        queryset=Empleado.objects.filter(activo=True, firmante_habitual=True), required=False,
         widget=forms.HiddenInput, label=etiqueta,
+        error_messages={
+            'invalid_choice': f'{etiqueta}: solo se pueden elegir empleados marcados como firmante habitual.',
+        },
     )
 
 
@@ -70,7 +76,25 @@ class FirmasForm(forms.ModelForm):
         return datos
 
 
+def _solo_digitos(maximo_digitos):
+    """Input numérico entero: teclado numérico en móvil y, con JS, sin «e», signos ni decimales."""
+    return forms.NumberInput(attrs={
+        'step': 1, 'inputmode': 'numeric', 'data-solo-digitos': maximo_digitos,
+    })
+
+
 class PersonaForm(forms.ModelForm):
+    # Para todos los expedientes (SR + I y R). En el modelo siguen siendo texto: la sala se guarda
+    # como «1» y el acta completa (ORBC/AIMMTJ/AR000450/2026), que es lo que imprimen los oficios.
+    sala_entrevista = forms.IntegerField(
+        label='Sala de entrevista', min_value=1, max_value=999, initial=1, widget=_solo_digitos(3),
+    )
+    numero_acta = forms.IntegerField(
+        label='Número de acta', required=False, min_value=1, max_value=MAXIMO_ACTA,
+        widget=_solo_digitos(DIGITOS_ACTA),
+        error_messages={'max_value': f'El número de acta llega hasta {MAXIMO_ACTA} ({DIGITOS_ACTA} dígitos).'},
+    )
+
     class Meta:
         model = PersonaExpediente
         fields = ['nombre', 'nacionalidad', 'fecha_nacimiento', 'documento', 'sexo', 'idioma',
@@ -78,11 +102,36 @@ class PersonaForm(forms.ModelForm):
                   'motivo_rechazo']
         widgets = {'fecha_nacimiento': FechaInput(), 'fecha_arribo': FechaInput()}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, expediente=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['motivo_rechazo'].queryset = MotivoRechazo.objects.filter(activo=True)
         self.fields['motivo_rechazo'].empty_label = '— Sin motivo —'
+        if expediente is None and self.instance.expediente_id:
+            expediente = self.instance.expediente
+        # El año del acta es el del expediente (el de hoy para una persona aún sin expediente).
+        self.anio_acta = (expediente.fecha if expediente else timezone.localdate()).year
+        # Lo guardado es texto: se muestra como número (sala vacía o no numérica → 1).
+        sala = str(self.initial.get('sala_entrevista') or '').strip()
+        self.initial['sala_entrevista'] = int(sala) if sala.isdigit() and int(sala) >= 1 else 1
+        self.initial['numero_acta'] = consecutivo_de_acta(self.initial.get('numero_acta'))
+        acta = self.fields['numero_acta'].widget.attrs
+        acta.update({'data-acta-prefijo': PREFIJO_ACTA, 'data-acta-anio': self.anio_acta,
+                     'aria-describedby': f'{self["numero_acta"].auto_id}-vista'})
         _con_clases(self)
+
+    def clean_sala_entrevista(self):
+        return str(self.cleaned_data['sala_entrevista'])
+
+    def clean_numero_acta(self):
+        numero = self.cleaned_data.get('numero_acta')
+        return formatear_acta(numero, self.anio_acta) if numero else ''
+
+    def acta_vista(self):
+        """Cómo saldrá el acta en el oficio con lo escrito ahora: {prefijo, numero, anio}."""
+        valor = str(self['numero_acta'].value() or '').strip()
+        numero = int(valor) if valor.isdigit() and int(valor) <= MAXIMO_ACTA else 0
+        return {'prefijo': PREFIJO_ACTA, 'numero': numero_relleno(numero), 'anio': self.anio_acta,
+                'vacio': not numero}
 
 
 class OficioForm(forms.ModelForm):

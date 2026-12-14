@@ -66,6 +66,22 @@ def flujo_principal_required(view_func):
     return _wrapped
 
 
+def superusuario_required(view_func):
+    """
+    Exige autenticación y ser SuperUser. Aeropuerto y General son redirigidos
+    al módulo Directorio con un aviso.
+    """
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path())
+        if not request.user.is_superuser:
+            messages.error(request, 'Esta sección es solo para administradores.')
+            return redirect('directorio:listado')
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+
 def puede_gestionar_redacciones_required(view_func):
     """Exige autenticación y permiso para subir, editar o eliminar documentos (Redacciones)."""
     @wraps(view_func)

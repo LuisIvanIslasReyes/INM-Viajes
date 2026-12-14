@@ -50,9 +50,13 @@ class Escenario:
     """Expediente listo para imprimir: firmante con fundamento, 2 testigos y una persona."""
 
     def __init__(self, usuario=None, idioma='es'):
-        self.firmante = empleado(1, 'MELISSA', 'GALLEGOS', plaza='JEFE DE DEPARTAMENTO', sexo='F')
-        self.testigo_1 = empleado(2, 'SAMANTHA', 'MORALES', plaza='AGENTE FEDERAL DE MIGRACIÓN', sexo='F', titulo='')
-        self.testigo_2 = empleado(3, 'JAVIER', 'DUARTE', plaza='AGENTE FEDERAL DE MIGRACIÓN', titulo='')
+        # Firmantes habituales: solo ellos se pueden elegir como firmante o testigo.
+        self.firmante = empleado(1, 'MELISSA', 'GALLEGOS', plaza='JEFE DE DEPARTAMENTO', sexo='F',
+                                 firmante_habitual=True)
+        self.testigo_1 = empleado(2, 'SAMANTHA', 'MORALES', plaza='AGENTE FEDERAL DE MIGRACIÓN', sexo='F', titulo='',
+                                  firmante_habitual=True)
+        self.testigo_2 = empleado(3, 'JAVIER', 'DUARTE', plaza='AGENTE FEDERAL DE MIGRACIÓN', titulo='',
+                                  firmante_habitual=True)
         self.expediente = Expediente.objects.create(
             creado_por=usuario, firmante=self.firmante, testigo_1=self.testigo_1, testigo_2=self.testigo_2,
         )

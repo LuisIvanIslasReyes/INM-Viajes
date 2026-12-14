@@ -1,16 +1,14 @@
 """
 Vistas del catálogo de empleados (réplica de la Estancia).
 
-- listado:   consulta con búsqueda y filtro por municipio (todos los roles).
-- buscar:    JSON para autocompletar (lo usarán los oficios para firmante/testigos).
-- sincronizar / firmante / fundamento: acciones POST, solo SuperUser y Aeropuerto.
+- listado:   consulta con búsqueda y filtro por municipio (solo SuperUser).
+- buscar:    JSON para autocompletar firmante/testigos en Oficios (SuperUser y Aeropuerto);
+             solo devuelve firmantes habituales.
+- sincronizar / firmante / fundamento: acciones POST, solo SuperUser.
 
 Todo lee la réplica local, así que funciona aunque la Estancia esté apagada.
 """
-from functools import wraps
-
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import JsonResponse
@@ -18,7 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from apps.cuentas.roles import puede_flujo_principal
+from apps.cuentas.roles import flujo_principal_required, superusuario_required
 
 from .models import Empleado, FundamentoPlaza, SincronizacionEmpleados, precargar_fundamentos
 from .services import ErrorSincronizacion, sincronizar, ultima_sincronizacion_exitosa
@@ -41,17 +39,7 @@ def _filtrar(request, qs):
     return qs, q, municipio
 
 
-def _gestion_required(view_func):
-    @wraps(view_func)
-    def _wrapped(request, *args, **kwargs):
-        if not puede_flujo_principal(request.user):
-            messages.error(request, 'No tienes permiso para esta acción.')
-            return redirect('empleados:listado')
-        return view_func(request, *args, **kwargs)
-    return login_required(_wrapped)
-
-
-@login_required
+@superusuario_required
 def listado(request):
     inactivos = request.GET.get('inactivos') == '1'
     qs = Empleado.objects.all() if inactivos else Empleado.objects.filter(activo=True)
@@ -81,15 +69,14 @@ def listado(request):
         'querystring': params.urlencode(),
         'ultima_ok': ultima_sincronizacion_exitosa(),
         'ultimo_intento': SincronizacionEmpleados.objects.first(),
-        'puede_gestionar': puede_flujo_principal(request.user),
     }
     return render(request, 'empleados/listado.html', context)
 
 
-@login_required
+@flujo_principal_required
 def buscar(request):
-    """Autocompletar: hasta 20 empleados activos, firmantes habituales primero."""
-    qs, _q, _m = _filtrar(request, Empleado.objects.filter(activo=True))
+    """Autocompletar: hasta 20 empleados activos marcados como firmante habitual."""
+    qs, _q, _m = _filtrar(request, Empleado.objects.filter(activo=True, firmante_habitual=True))
     empleados = list(qs[:LIMITE_BUSQUEDA])
     precargar_fundamentos(empleados)
     datos = [
@@ -115,7 +102,7 @@ def buscar(request):
 
 
 @require_POST
-@_gestion_required
+@superusuario_required
 def sincronizar_ahora(request):
     try:
         # Manual = completa: quien pulsa el botón espera el catálogo entero al día.
@@ -134,7 +121,7 @@ def sincronizar_ahora(request):
 
 
 @require_POST
-@_gestion_required
+@superusuario_required
 def alternar_firmante(request, pk):
     empleado = get_object_or_404(Empleado, pk=pk)
     empleado.firmante_habitual = not empleado.firmante_habitual
@@ -145,7 +132,7 @@ def alternar_firmante(request, pk):
 
 
 @require_POST
-@_gestion_required
+@superusuario_required
 def asignar_fundamento(request, pk):
     """Asigna a mano uno de los fundamentos activos; vacío = volver al de su plaza."""
     empleado = get_object_or_404(Empleado, pk=pk)

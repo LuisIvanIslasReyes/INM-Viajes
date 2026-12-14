@@ -252,7 +252,7 @@ def revisar(instancia, contexto=None):
     elif not expediente.firmante.fundamento:
         errores.append(
             f'{expediente.firmante.nombre_para_oficio} no tiene fundamento. '
-            'Asígnale uno en Empleados ("Cambiar").'
+            'Un administrador debe asignárselo en Empleados ("Cambiar").'
         )
     if instancia.plantilla.requiere_testigos and not all(instancia.testigos):
         errores.append('Faltan los 2 testigos de asistencia.')

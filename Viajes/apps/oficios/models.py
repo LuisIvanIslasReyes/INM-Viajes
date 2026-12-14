@@ -335,7 +335,7 @@ class PersonaExpediente(models.Model):
     aerolinea = models.CharField(max_length=150, blank=True, default='')
     idioma = models.CharField(max_length=2, choices=Idioma.choices, default=Idioma.ESPANOL)
     numero_acta = models.CharField(max_length=60, blank=True, default='', help_text='Ej. ORBC/AIMMTJ/AR000316/2026.')
-    sala_entrevista = models.CharField(max_length=20, blank=True, default='')
+    sala_entrevista = models.CharField(max_length=20, blank=True, default='1', help_text='Número de sala; por omisión la 1.')
     motivo_rechazo = models.ForeignKey(MotivoRechazo, on_delete=models.PROTECT, null=True, blank=True)
     orden = models.PositiveSmallIntegerField(default=0)
 

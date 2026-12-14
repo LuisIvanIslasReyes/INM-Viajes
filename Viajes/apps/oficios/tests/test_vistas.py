@@ -114,7 +114,7 @@ class ExpedienteVistasTests(TestCase):
     def test_firmas(self):
         e = Escenario(self.aero)
         url = reverse('oficios:guardar_firmas', args=[e.expediente.pk])
-        otro = empleado(20, 'OTRO', 'FIRMANTE', plaza='REPRESENTANTE LOCAL')
+        otro = empleado(20, 'OTRO', 'FIRMANTE', plaza='REPRESENTANTE LOCAL', firmante_habitual=True)
         self.client.post(url, {'firmante': otro.pk, 'testigo_1': e.testigo_1.pk, 'testigo_2': e.testigo_2.pk,
                                'resultado': 'INTERNACION'})
         e.expediente.refresh_from_db()
@@ -124,6 +124,19 @@ class ExpedienteVistasTests(TestCase):
         self.assertContains(resp, 'deben ser personas distintas')
         e.expediente.refresh_from_db()
         self.assertEqual(e.expediente.testigo_1, e.testigo_1)
+
+    def test_firmas_solo_firmantes_habituales(self):
+        e = Escenario(self.aero)
+        url = reverse('oficios:guardar_firmas', args=[e.expediente.pk])
+        comun = empleado(21, 'NO', 'HABITUAL', plaza='AGENTE FEDERAL DE MIGRACIÓN')
+        for campo in ('firmante', 'testigo_1', 'testigo_2'):
+            with self.subTest(campo=campo):
+                datos = {'firmante': e.firmante.pk, 'testigo_1': e.testigo_1.pk, 'testigo_2': e.testigo_2.pk,
+                         'resultado': 'RECHAZO', campo: comun.pk}
+                resp = self.client.post(url, datos)
+                self.assertContains(resp, 'solo se pueden elegir empleados marcados como firmante habitual')
+                e.expediente.refresh_from_db()
+                self.assertNotIn(comun, (e.expediente.firmante, e.expediente.testigo_1, e.expediente.testigo_2))
 
     def test_detalle_pasos_con_su_avance(self):
         e = Escenario(self.aero)
@@ -221,6 +234,7 @@ class ExpedienteVistasTests(TestCase):
         e = Escenario(self.aero)
         resp = self.client.post(reverse('oficios:agregar_persona', args=[e.expediente.pk]), {
             'nueva-nombre': 'CAPTURADA A MANO', 'nueva-idioma': 'fr', 'nueva-fecha_nacimiento': '2001-02-03',
+            'nueva-sala_entrevista': '1',
         })
         self.assertEqual(resp.status_code, 302)
         nueva = PersonaExpediente.objects.get(nombre='CAPTURADA A MANO')
@@ -229,6 +243,7 @@ class ExpedienteVistasTests(TestCase):
         prefijo = f'p{nueva.pk}'
         self.client.post(reverse('oficios:editar_persona', args=[nueva.pk]), {
             f'{prefijo}-nombre': 'CORREGIDA', f'{prefijo}-idioma': 'es', f'{prefijo}-nacionalidad': 'francesa',
+            f'{prefijo}-sala_entrevista': '2',
         })
         nueva.refresh_from_db()
         self.assertEqual((nueva.nombre, nueva.nacionalidad), ('CORREGIDA', 'francesa'))
@@ -238,6 +253,42 @@ class ExpedienteVistasTests(TestCase):
 
         self.client.post(reverse('oficios:quitar_persona', args=[nueva.pk]))
         self.assertFalse(PersonaExpediente.objects.filter(pk=nueva.pk).exists())
+
+    def test_sala_y_numero_de_acta(self):
+        """La sala es número (por omisión la 1) y el acta se arma con el consecutivo relleno a 6 dígitos."""
+        e = Escenario(self.aero)
+        anio = e.expediente.fecha.year
+        p = f'p{e.persona.pk}'
+        url = reverse('oficios:editar_persona', args=[e.persona.pk])
+        base = {f'{p}-nombre': e.persona.nombre, f'{p}-idioma': e.persona.idioma, f'{p}-sala_entrevista': '3'}
+
+        for escrito, esperado in [('450', f'ORBC/AIMMTJ/AR000450/{anio}'), ('1224', f'ORBC/AIMMTJ/AR001224/{anio}'),
+                                  ('999999', f'ORBC/AIMMTJ/AR999999/{anio}'), ('', '')]:
+            with self.subTest(escrito=escrito):
+                resp = self.client.post(url, {**base, f'{p}-numero_acta': escrito})
+                self.assertEqual(resp.status_code, 302)
+                e.persona.refresh_from_db()
+                self.assertEqual((e.persona.numero_acta, e.persona.sala_entrevista), (esperado, '3'))
+
+        for malo in [(f'{p}-numero_acta', '1000000'), (f'{p}-numero_acta', 'abc'), (f'{p}-sala_entrevista', '0'),
+                     (f'{p}-sala_entrevista', 'sala uno'), (f'{p}-sala_entrevista', '')]:
+            with self.subTest(malo=malo):
+                self.assertEqual(self.client.post(url, {**base, malo[0]: malo[1]}).status_code, 200)  # no guarda
+
+        # Al volver se ve el consecutivo como número y la vista previa del acta.
+        self.client.post(url, {**base, f'{p}-numero_acta': '316'})
+        resp = self.client.get(reverse('oficios:detalle', args=[e.expediente.pk]))
+        self.assertContains(resp, f'name="{p}-numero_acta" value="316"')
+        self.assertContains(resp, f'ORBC/AIMMTJ/AR<mark data-acta-numero>000316</mark>/{anio}')
+
+    def test_sala_se_precarga_en_1(self):
+        e = Escenario(self.aero)
+        PersonaExpediente.objects.filter(pk=e.persona.pk).update(sala_entrevista='')
+        resp = self.client.get(reverse('oficios:detalle', args=[e.expediente.pk]))
+        self.assertContains(resp, f'name="p{e.persona.pk}-sala_entrevista" value="1"')
+        self.assertContains(resp, 'name="nueva-sala_entrevista" value="1"')
+        nueva = PersonaExpediente.objects.create(expediente=e.expediente, nombre='SIN SALA')
+        self.assertEqual(nueva.sala_entrevista, '1')
 
     def test_crear_borradores(self):
         e = Escenario(self.aero)
@@ -278,6 +329,15 @@ class OficioVistasTests(MediaTemporalMixin, TestCase):
         self.assertEqual(self.oficio.contenido_html, '<p>Texto <strong>nuevo</strong> {{extranjero_nombre}}</p>')
         self.assertEqual(str(self.oficio.fecha_oficio), '2026-11-20')
         self.assertEqual(self.oficio.testigo_2, self.e.firmante)
+
+    def test_testigo_del_oficio_solo_firmante_habitual(self):
+        comun = empleado(21, 'NO', 'HABITUAL', plaza='AGENTE FEDERAL DE MIGRACIÓN')
+        resp = self.client.post(self.url, {
+            'contenido_html': '<p>Texto</p>', 'fecha_oficio': '2026-11-20', 'testigo_1': comun.pk, 'testigo_2': '',
+        })
+        self.assertContains(resp, 'solo se pueden elegir empleados marcados como firmante habitual')
+        self.oficio.refresh_from_db()
+        self.assertIsNone(self.oficio.testigo_1)
 
     def test_imprimir_reabrir_y_descargas(self):
         resp = self.client.post(reverse('oficios:oficio_imprimir', args=[self.oficio.pk]), follow=True)

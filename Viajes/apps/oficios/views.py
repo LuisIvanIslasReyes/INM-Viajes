@@ -179,7 +179,7 @@ def _detalle_context(expediente, firmas_form=None, nueva_form=None, persona_form
         'paso_inicial': paso or '',
         'persona_inicial': persona_pk or '',
         'firmas_form': firmas_form or FirmasForm(instance=expediente),
-        'nueva_form': nueva_form or PersonaForm(prefix='nueva'),
+        'nueva_form': nueva_form or PersonaForm(prefix='nueva', expediente=expediente),
     }
 
 
@@ -281,6 +281,13 @@ def detalle(request, pk):
     return render(request, 'oficios/detalle.html', _detalle_context(expediente))
 
 
+def _errores_del_form(form):
+    """Todos los errores del form en una línea (generales primero), para el aviso."""
+    generales = list(form.non_field_errors())
+    por_campo = [e for campo, errs in form.errors.items() if campo != '__all__' for e in errs]
+    return ' '.join(generales + por_campo)
+
+
 @require_POST
 @flujo_principal_required
 def guardar_firmas(request, pk):
@@ -290,7 +297,7 @@ def guardar_firmas(request, pk):
         form.save()
         messages.success(request, 'Firmante y testigos guardados.')
         return _a_detalle(pk, 2)
-    messages.error(request, ' '.join(form.non_field_errors()) or 'Revisa el firmante y los testigos.')
+    messages.error(request, _errores_del_form(form) or 'Revisa el firmante y los testigos.')
     return render(request, 'oficios/detalle.html', _detalle_context(expediente, firmas_form=form, paso=2))
 
 
@@ -298,7 +305,7 @@ def guardar_firmas(request, pk):
 @flujo_principal_required
 def agregar_persona(request, pk):
     expediente = get_object_or_404(Expediente, pk=pk)
-    form = PersonaForm(request.POST, prefix='nueva')
+    form = PersonaForm(request.POST, prefix='nueva', expediente=expediente)
     if form.is_valid():
         persona = form.save(commit=False)
         persona.expediente = expediente
@@ -549,7 +556,7 @@ def oficio(request, pk):
             )
             messages.success(request, 'Oficio guardado.' if cambios else 'No había cambios que guardar.')
             return redirect('oficios:oficio', pk=pk)
-        messages.error(request, 'Revisa los datos del oficio.')
+        messages.error(request, _errores_del_form(form) or 'Revisa los datos del oficio.')
 
     errores, avisos = servicio.revisar(instancia)
     expediente = instancia.persona.expediente

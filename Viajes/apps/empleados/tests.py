@@ -484,32 +484,48 @@ class VistasTests(TestCase):
         cls.general.groups.add(Group.objects.get(name=GRUPO_GENERAL))
         cls.aeropuerto = User.objects.create_user('aero', password='x')
         cls.aeropuerto.groups.add(Group.objects.get(name=GRUPO_AEROPUERTO))
+        cls.admin = User.objects.create_superuser('admin', password='x')
 
     def test_requiere_login(self):
         self.assertEqual(self.client.get(reverse('empleados:listado')).status_code, 302)
         self.assertEqual(self.client.get(reverse('empleados:buscar')).status_code, 302)
 
-    def test_listado_todos_los_roles_sin_inactivos(self):
-        self.client.force_login(self.general)
+    def test_listado_solo_superuser(self):
+        for usuario in (self.aeropuerto, self.general):
+            with self.subTest(usuario=usuario.username):
+                self.client.force_login(usuario)
+                resp = self.client.get(reverse('empleados:listado'), {'q': 'melissa'})
+                self.assertRedirects(resp, reverse('directorio:listado'), fetch_redirect_response=False)
+
+    def test_menu_empleados_solo_superuser(self):
+        url = reverse('empleados:listado')
+        self.client.force_login(self.aeropuerto)
+        self.assertNotContains(self.client.get(reverse('directorio:listado')), f'href="{url}"')
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse('directorio:listado')), f'href="{url}"')
+
+    def test_listado_superuser_sin_inactivos(self):
+        self.client.force_login(self.admin)
         resp = self.client.get(reverse('empleados:listado'))
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.context['total'], 3)
         self.assertContains(resp, 'LIC. MELISSA GALLEGOS')
         self.assertNotContains(resp, 'PEDRO BAJA')
-        self.assertNotContains(resp, 'Sincronizar ahora')  # General no gestiona
+        self.assertContains(resp, 'Sincronizar ahora')
 
     def test_listado_incluye_inactivos(self):
-        self.client.force_login(self.general)
+        self.client.force_login(self.admin)
         resp = self.client.get(reverse('empleados:listado'), {'inactivos': '1'})
         self.assertEqual(resp.context['total'], 4)
 
     def test_filtro_municipio(self):
-        self.client.force_login(self.general)
+        self.client.force_login(self.admin)
         resp = self.client.get(reverse('empleados:listado'), {'municipio': '2'})
         self.assertEqual([e.id_estancia for e in resp.context['page_obj']], [11])
 
     def test_buscar_json(self):
-        self.client.force_login(self.general)
+        Empleado.objects.filter(id_estancia=10).update(firmante_habitual=True)
+        self.client.force_login(self.aeropuerto)  # lo usa el autocompletado de Oficios
         datos = self.client.get(reverse('empleados:buscar'), {'q': 'melissa gall'}).json()
         self.assertEqual(len(datos['resultados']), 1)
         r = datos['resultados'][0]
@@ -519,46 +535,56 @@ class VistasTests(TestCase):
         self.assertEqual(r['sexo'], 'F')
 
     def test_buscar_no_devuelve_inactivos(self):
-        self.client.force_login(self.general)
+        Empleado.objects.filter(id_estancia=13).update(firmante_habitual=True)  # habitual, pero de baja
+        self.client.force_login(self.aeropuerto)
         datos = self.client.get(reverse('empleados:buscar'), {'q': 'pedro'}).json()
         self.assertEqual(datos['resultados'], [])
 
-    def test_firmantes_habituales_primero(self):
-        Empleado.objects.filter(id_estancia=11).update(firmante_habitual=True)
+    def test_general_no_puede_buscar(self):
         self.client.force_login(self.general)
-        datos = self.client.get(reverse('empleados:buscar')).json()
-        self.assertEqual(datos['resultados'][0]['numero_empleado'], '1002')
+        resp = self.client.get(reverse('empleados:buscar'), {'q': 'melissa'})
+        self.assertRedirects(resp, reverse('directorio:listado'), fetch_redirect_response=False)
 
-    def test_general_no_puede_sincronizar(self):
-        self.client.force_login(self.general)
-        with mock.patch('apps.empleados.views.sincronizar') as sync:
-            resp = self.client.post(reverse('empleados:sincronizar'))
-        self.assertRedirects(resp, reverse('empleados:listado'), fetch_redirect_response=False)
-        sync.assert_not_called()
+    def test_buscar_solo_firmantes_habituales(self):
+        self.client.force_login(self.aeropuerto)
+        self.assertEqual(self.client.get(reverse('empleados:buscar')).json()['resultados'], [])
+        Empleado.objects.filter(id_estancia=11).update(firmante_habitual=True)
+        datos = self.client.get(reverse('empleados:buscar')).json()['resultados']
+        self.assertEqual([r['numero_empleado'] for r in datos], ['1002'])
+        self.assertEqual(self.client.get(reverse('empleados:buscar'), {'q': 'melissa'}).json()['resultados'], [])
+
+    def test_solo_superuser_sincroniza(self):
+        for usuario in (self.aeropuerto, self.general):
+            with self.subTest(usuario=usuario.username):
+                self.client.force_login(usuario)
+                with mock.patch('apps.empleados.views.sincronizar') as sync:
+                    resp = self.client.post(reverse('empleados:sincronizar'))
+                self.assertRedirects(resp, reverse('directorio:listado'), fetch_redirect_response=False)
+                sync.assert_not_called()
 
     def test_sincronizar_solo_post(self):
-        self.client.force_login(self.aeropuerto)
+        self.client.force_login(self.admin)
         self.assertEqual(self.client.get(reverse('empleados:sincronizar')).status_code, 405)
 
-    def test_aeropuerto_sincroniza(self):
-        self.client.force_login(self.aeropuerto)
+    def test_superuser_sincroniza(self):
+        self.client.force_login(self.admin)
         fake, _ = respuesta([[MELISSA, CARLOS, LEGACY]])
         with mock.patch(URLOPEN, fake):
             resp = self.client.post(reverse('empleados:sincronizar'), follow=True)
         self.assertContains(resp, 'Catálogo actualizado')
         r = SincronizacionEmpleados.objects.first()
-        self.assertEqual(r.usuario, self.aeropuerto)
+        self.assertEqual(r.usuario, self.admin)
         self.assertEqual(r.modo, SincronizacionEmpleados.Modo.COMPLETA)
 
     def test_sincronizacion_fallida_avisa_y_conserva_copia(self):
-        self.client.force_login(self.aeropuerto)
+        self.client.force_login(self.admin)
         with mock.patch(URLOPEN, side_effect=urllib.error.URLError('apagón')):
             resp = self.client.post(reverse('empleados:sincronizar'), follow=True)
         self.assertContains(resp, 'No se pudo sincronizar')
         self.assertEqual(Empleado.objects.filter(activo=True).count(), 3)
 
     def test_alternar_firmante(self):
-        self.client.force_login(self.aeropuerto)
+        self.client.force_login(self.admin)
         pk = Empleado.objects.get(id_estancia=10).pk
         url = reverse('empleados:alternar_firmante', args=[pk])
         resp = self.client.post(url, {'querystring': 'q=gallegos'})
@@ -568,16 +594,19 @@ class VistasTests(TestCase):
         self.client.post(url)
         self.assertFalse(Empleado.objects.get(pk=pk).firmante_habitual)
 
-    def test_general_no_puede_alternar_firmante(self):
-        self.client.force_login(self.general)
+    def test_solo_superuser_alterna_firmante(self):
         pk = Empleado.objects.get(id_estancia=10).pk
-        self.client.post(reverse('empleados:alternar_firmante', args=[pk]))
-        self.assertFalse(Empleado.objects.get(pk=pk).firmante_habitual)
+        for usuario in (self.aeropuerto, self.general):
+            with self.subTest(usuario=usuario.username):
+                self.client.force_login(usuario)
+                self.client.post(reverse('empleados:alternar_firmante', args=[pk]))
+                self.assertFalse(Empleado.objects.get(pk=pk).firmante_habitual)
 
     # ---- Fundamento ----
 
     def test_buscar_trae_fundamento(self):
-        self.client.force_login(self.general)
+        Empleado.objects.filter(id_estancia__in=[10, 11]).update(firmante_habitual=True)
+        self.client.force_login(self.aeropuerto)
         datos = self.client.get(reverse('empleados:buscar')).json()['resultados']
         por_numero = {r['numero_empleado']: r for r in datos}
         self.assertEqual(por_numero['1001']['fundamento'], 'Artículo 23, fracciones I, II, III y IV')
@@ -585,29 +614,22 @@ class VistasTests(TestCase):
         self.assertEqual(por_numero['1002']['fundamento'], '')
         self.assertEqual(por_numero['1002']['fundamento_origen'], '')
 
-    def test_listado_muestra_fundamento_sin_selector_para_general(self):
-        self.client.force_login(self.general)
-        resp = self.client.get(reverse('empleados:listado'))
-        self.assertContains(resp, 'Jefe de Departamento')  # Melissa, por su plaza
-        self.assertNotContains(resp, 'A mano:')
-        self.assertNotContains(resp, 'Cambiar')
-
     def test_sin_fundamento_solo_alerta_en_firmantes_habituales(self):
-        self.client.force_login(self.general)
+        self.client.force_login(self.admin)
         # Carlos no trae plaza: mientras no firme, no es una alerta.
         self.assertNotContains(self.client.get(reverse('empleados:listado')), 'Sin fundamento')
         Empleado.objects.filter(id_estancia=11).update(firmante_habitual=True)
         self.assertContains(self.client.get(reverse('empleados:listado')), 'Sin fundamento', count=1)
 
-    def test_listado_aeropuerto_ve_el_selector(self):
-        self.client.force_login(self.aeropuerto)
+    def test_listado_superuser_ve_el_selector(self):
+        self.client.force_login(self.admin)
         resp = self.client.get(reverse('empleados:listado'))
         self.assertContains(resp, 'Según plaza: Jefe de Departamento')
         self.assertContains(resp, 'Según plaza: sin fundamento')
         self.assertContains(resp, 'A mano: Sub Representante Federal')
 
     def test_asignar_y_quitar_fundamento(self):
-        self.client.force_login(self.aeropuerto)
+        self.client.force_login(self.admin)
         carlos = Empleado.objects.get(id_estancia=11)
         url = reverse('empleados:asignar_fundamento', args=[carlos.pk])
         titular = FundamentoPlaza.objects.get(clave='TITULAR')
@@ -622,7 +644,7 @@ class VistasTests(TestCase):
         self.assertIsNone(Empleado.objects.get(pk=carlos.pk).fundamento_manual_id)
 
     def test_quitar_vuelve_al_de_su_plaza(self):
-        self.client.force_login(self.aeropuerto)
+        self.client.force_login(self.admin)
         melissa = Empleado.objects.get(id_estancia=10)
         melissa.fundamento_manual = FundamentoPlaza.objects.get(clave='TITULAR')
         melissa.save(update_fields=['fundamento_manual'])
@@ -632,7 +654,7 @@ class VistasTests(TestCase):
         self.assertEqual(Empleado.objects.get(pk=melissa.pk).fundamento_origen, 'plaza')
 
     def test_fundamento_invalido_o_inactivo_no_se_asigna(self):
-        self.client.force_login(self.aeropuerto)
+        self.client.force_login(self.admin)
         pk = Empleado.objects.get(id_estancia=10).pk
         url = reverse('empleados:asignar_fundamento', args=[pk])
         FundamentoPlaza.objects.filter(clave='TITULAR').update(activo=False)
@@ -643,15 +665,17 @@ class VistasTests(TestCase):
                 self.assertContains(resp, 'no existe o está inactivo')
         self.assertIsNone(Empleado.objects.get(pk=pk).fundamento_manual_id)
 
-    def test_general_no_puede_asignar_fundamento(self):
-        self.client.force_login(self.general)
+    def test_solo_superuser_asigna_fundamento(self):
         pk = Empleado.objects.get(id_estancia=11).pk
         titular = FundamentoPlaza.objects.get(clave='TITULAR')
-        self.client.post(reverse('empleados:asignar_fundamento', args=[pk]), {'fundamento': titular.pk})
-        self.assertIsNone(Empleado.objects.get(pk=pk).fundamento_manual_id)
+        for usuario in (self.aeropuerto, self.general):
+            with self.subTest(usuario=usuario.username):
+                self.client.force_login(usuario)
+                self.client.post(reverse('empleados:asignar_fundamento', args=[pk]), {'fundamento': titular.pk})
+                self.assertIsNone(Empleado.objects.get(pk=pk).fundamento_manual_id)
 
     def test_asignar_fundamento_solo_post(self):
-        self.client.force_login(self.aeropuerto)
+        self.client.force_login(self.admin)
         pk = Empleado.objects.get(id_estancia=11).pk
         url = reverse('empleados:asignar_fundamento', args=[pk])
         self.assertEqual(self.client.get(url).status_code, 405)

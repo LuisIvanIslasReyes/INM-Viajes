@@ -45,11 +45,11 @@
             {% if casos_urgentes > 0 %}<span class="ds-badge ds-badge-count" style="position:absolute; top:-6px; right:-6px; background:var(--ds-danger);">{{ casos_pendientes }}</span>
             {% elif casos_pendientes > 0 %}<span class="ds-badge ds-badge-count" style="position:absolute; top:-6px; right:-6px; background:var(--ds-warning);">{{ casos_pendientes }}</span>{% endif %}
         </a>
-        <!-- Oficios (mismo ícono que en el menú lateral) -->
+        <!-- Mandamientos (mismo ícono que en el menú lateral) -->
         {% if puede_flujo_principal %}
-        <a href="{% url 'oficios:lista' %}" class="ds-btn ds-btn-secondary" title="Oficios" aria-label="Oficios">
-            <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/></svg>
-            <span class="hidden md:inline">Oficios</span>
+        <a href="{% url 'oficios:lista' %}" class="ds-btn ds-btn-secondary" title="Mandamientos" aria-label="Mandamientos">
+            <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21V7a5 4 0 0 1 10 0v14zM12 21V7a5 4 0 0 1 10 0v14z"/><path d="M5 9h4M5 13h4M5 17h4M15 9h4M15 13h4M15 17h4"/></svg>
+            <span class="hidden md:inline">Mandamientos</span>
         </a>
         {% endif %}
         <!-- Acciones rápidas — restauradas a "bolita con icono" (circular + color) -->

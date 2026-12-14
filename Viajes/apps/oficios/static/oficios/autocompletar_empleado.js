@@ -1,5 +1,6 @@
 /*
  * Autocompletado de empleados sobre GET /empleados/buscar/?q= (réplica local de la Estancia).
+ * Solo trae firmantes habituales (los marca el SuperUser en Empleados).
  *
  *   <div class="emp-auto" data-empleado-auto data-url="/empleados/buscar/" data-fundamento="1">
  *     <input type="text" class="ds-input" data-auto-texto>
@@ -41,7 +42,7 @@
             if (!resultados.length) {
                 var vacio = document.createElement('li');
                 vacio.className = 'emp-auto-op';
-                vacio.textContent = 'Sin coincidencias';
+                vacio.textContent = 'Sin coincidencias entre los firmantes habituales';
                 lista.appendChild(vacio);
             }
             resultados.forEach(function (emp, i) {
@@ -50,7 +51,7 @@
                 li.setAttribute('role', 'option');
                 li.setAttribute('aria-selected', i === activo ? 'true' : 'false');
                 var nombre = document.createElement('strong');
-                nombre.textContent = emp.nombre_para_oficio + (emp.firmante_habitual ? ' ★' : '');
+                nombre.textContent = emp.nombre_para_oficio;
                 var detalle = document.createElement('span');
                 detalle.textContent = info(emp, pideFundamento);
                 li.appendChild(nombre);
