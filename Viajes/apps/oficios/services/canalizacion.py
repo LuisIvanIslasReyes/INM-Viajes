@@ -2,8 +2,9 @@
 Oficio 03 (Canalización a segunda revisión) impreso directo desde la tabla de registros.
 
 Aplica a todo pasajero con SR (petición del usuario, 15/12/2026): el agente marca SR, elige
-quién canaliza (un firmante habitual) y se imprime. No crea expediente ni borrador: los datos
-salen del pasajero del vuelo (`datos_desde_registro`) y el texto de la plantilla 03 vigente,
+quién canaliza (un firmante habitual; opcional: sin él la línea de firma sale sin nombre para
+llenarla a mano) y se imprime. No crea expediente ni borrador: los datos salen
+del pasajero del vuelo (`datos_desde_registro`) y el texto de la plantilla 03 vigente,
 en el idioma del pasajero si hay traducción.
 """
 from django.utils import timezone
@@ -29,7 +30,10 @@ def plantilla_canalizacion():
 
 
 def contexto_canalizacion(registro, empleado, fecha=None):
-    """Variables del 03 para el pasajero; lo que no aplica sale vacío (nunca la {{variable}} literal)."""
+    """Variables del 03 para el pasajero; lo que no aplica sale vacío (nunca la {{variable}} literal).
+
+    `empleado` puede ser None: la firma sale sin nombre sobre la línea.
+    """
     datos = datos_desde_registro(registro)
     contexto = dict.fromkeys(CLAVES, '')
     contexto.update(contexto_oficina(fecha or timezone.localdate()))
@@ -43,7 +47,7 @@ def contexto_canalizacion(registro, empleado, fecha=None):
         'fecha_arribo': fecha_larga(datos['fecha_arribo']),
         'origen': datos['origen'],
         'aerolinea': datos['aerolinea'],
-        'canaliza_nombre': empleado.nombre_completo.upper(),
+        'canaliza_nombre': empleado.nombre_completo.upper() if empleado else '',
     })
     return contexto, datos['idioma']
 

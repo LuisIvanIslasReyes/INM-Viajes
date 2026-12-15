@@ -106,53 +106,48 @@
                 {% for persona in personas %}
                 <div class="ofi-bloque" data-persona="{{ persona.pk }}" id="persona-{{ persona.pk }}">
                     {% if personas|length > 1 %}<h3 class="ofi-bloque-titulo">{{ persona.nombre }}</h3>{% endif %}
-                    <form method="post" action="{% url 'oficios:editar_persona' persona.pk %}" class="ofi-form">
+                    {# Su botón "Guardar datos" va en el pie del panel (form=), siempre a la vista. #}
+                    <form method="post" action="{% url 'oficios:editar_persona' persona.pk %}" class="ofi-form" id="form-persona-{{ persona.pk }}" data-cambios>
                         {% csrf_token %}
                         {% include 'oficios/_persona_campos.html' with form=persona.form pide_motivo=persona.pide_motivo %}
-                        <div class="ofi-form-acciones">
-                            <button type="submit" class="ds-btn ds-btn-primary">Guardar datos</button>
-                        </div>
                     </form>
-                    {% if not persona.tiene_impresos %}
-                    <form method="post" action="{% url 'oficios:quitar_persona' persona.pk %}" onsubmit="return confirm('¿Quitar a {{ persona.nombre|escapejs }} y sus borradores del expediente?');">
-                        {% csrf_token %}
-                        <button type="submit" class="ds-btn ds-btn-sm ds-btn-danger-ghost">Quitar a {{ persona.nombre }} del expediente</button>
-                    </form>
-                    {% endif %}
                 </div>
                 {% empty %}
                 <div class="ds-alert ds-alert-info"><div>El expediente aún no tiene personas. Agrégalas desde el vuelo o captúralas a mano.</div></div>
                 {% endfor %}
 
-                <div class="ofi-agregar">
-                    <p class="ofi-agregar-titulo">¿Falta alguien de la familia?</p>
-                    <a href="{% url 'oficios:nuevo' %}?expediente={{ expediente.pk }}" class="ds-btn ds-btn-sm ds-btn-secondary">
-                        <svg class="ds-icon ds-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-                        Agregar pasajeros del vuelo
-                    </a>
-                    <details class="ds-acc" id="agregar-a-mano" {% if nueva_form.errors or not personas %}open{% endif %} style="flex-basis:100%;">
-                        <summary class="ds-acc-summary">Agregar persona a mano
-                            <svg class="ds-icon ds-acc-chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-                        </summary>
-                        <div class="ds-acc-body">
-                            <form method="post" action="{% url 'oficios:agregar_persona' expediente.pk %}" class="ofi-form">
-                                {% csrf_token %}
-                                {% include 'oficios/_persona_campos.html' with form=nueva_form pide_motivo=es_rechazo sin_aviso=True %}
-                                <div class="ofi-form-acciones"><button type="submit" class="ds-btn ds-btn-primary">Agregar persona</button></div>
-                            </form>
+                {% comment %} Captura a mano: casi nunca (la persona no venía en el Excel). Solo con el expediente vacío
+                   ("Crear vacío"), si regresó con errores o desde "Capturar persona a mano" del carril derecho. {% endcomment %}
+                {% if not personas or nueva_form.errors or request.GET.a_mano %}
+                <section class="ofi-agregar" id="agregar-a-mano" aria-labelledby="titulo-a-mano">
+                    <h3 class="ofi-agregar-titulo" id="titulo-a-mano">Agregar persona a mano</h3>
+                    <form method="post" action="{% url 'oficios:agregar_persona' expediente.pk %}" class="ofi-form" data-cambios>
+                        {% csrf_token %}
+                        {% include 'oficios/_persona_campos.html' with form=nueva_form pide_motivo=es_rechazo sin_aviso=True %}
+                        <div class="ofi-form-acciones">
+                            <button type="submit" class="ds-btn ds-btn-primary">Agregar persona</button>
+                            {% if personas %}<a href="{{ request.path }}#paso-1" class="ds-btn ds-btn-ghost">Cancelar</a>{% endif %}
                         </div>
-                    </details>
-                </div>
+                    </form>
+                </section>
+                {% endif %}
             </div>
+            {% comment %} Pie igual en los pasos 1, 2, 3 y 5: Anterior a la izquierda; Guardar (uno por persona, el JS deja ver
+               el de la elegida) junto a Siguiente a la derecha. {% endcomment %}
             <footer class="ofi-panel-pie">
                 <span></span>
-                {% if aplica_vuelo %}
-                <a href="#paso-2" class="ds-btn ds-btn-secondary" data-ir-paso="2">Siguiente: Datos del vuelo
-                    <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
-                {% else %}
-                <a href="#paso-3" class="ds-btn ds-btn-secondary" data-ir-paso="3">Siguiente: Firmante y testigos
-                    <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
-                {% endif %}
+                <div class="ofi-pie-acciones">
+                    {% for persona in personas %}
+                    <button type="submit" form="form-persona-{{ persona.pk }}" class="ds-btn ds-btn-primary" data-persona="{{ persona.pk }}">Guardar datos{% if personas|length > 1 %}<span class="ofi-pie-nombre"> de {{ persona.nombre }}</span>{% endif %}</button>
+                    {% endfor %}
+                    {% if aplica_vuelo %}
+                    <a href="#paso-2" class="ds-btn ds-btn-secondary" data-ir-paso="2">Siguiente: Datos del vuelo
+                        <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                    {% else %}
+                    <a href="#paso-3" class="ds-btn ds-btn-secondary" data-ir-paso="3">Siguiente: Firmante y testigos
+                        <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                    {% endif %}
+                </div>
             </footer>
         </section>
 
@@ -178,13 +173,10 @@
                         </dl>
                         <a href="#paso-1" class="ofi-caja-link" data-ir-paso="1" data-ir-persona="{{ persona.pk }}">Cambiar en el paso 1</a>
                     </div>
-                    <form method="post" action="{% url 'oficios:guardar_vuelo' persona.pk %}" class="ofi-form">
+                    {# Su botón "Guardar datos del vuelo" va en el pie del panel (form=), como en el paso 1. #}
+                    <form method="post" action="{% url 'oficios:guardar_vuelo' persona.pk %}" class="ofi-form" id="form-vuelo-{{ persona.pk }}" data-cambios>
                         {% csrf_token %}
-                        {% include 'oficios/_persona_campos.html' with form=persona.vuelo_form pide_motivo=False %}
-                        <div class="ofi-grid-campos">{% include 'oficios/_representante_auto.html' with form=persona.vuelo_form %}</div>
-                        <div class="ofi-form-acciones">
-                            <button type="submit" class="ds-btn ds-btn-primary">Guardar datos del vuelo</button>
-                        </div>
+                        {% include 'oficios/_vuelo_campos.html' with form=persona.vuelo_form %}
                     </form>
                     {% else %}
                     <div class="ds-alert ds-alert-info"><div>{{ persona.nombre }} no es SR + R: no lleva vuelo de regreso.</div></div>
@@ -198,8 +190,13 @@
             <footer class="ofi-panel-pie">
                 <a href="#paso-1" class="ds-btn ds-btn-ghost" data-ir-paso="1">
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Anterior</a>
-                <a href="#paso-3" class="ds-btn ds-btn-secondary" data-ir-paso="3">Siguiente: Firmante y testigos
-                    <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                <div class="ofi-pie-acciones">
+                    {% if aplica_vuelo %}{% for persona in personas %}{% if persona.vuelo_form %}
+                    <button type="submit" form="form-vuelo-{{ persona.pk }}" class="ds-btn ds-btn-primary" data-persona="{{ persona.pk }}">Guardar datos del vuelo{% if personas|length > 1 %}<span class="ofi-pie-nombre"> de {{ persona.nombre }}</span>{% endif %}</button>
+                    {% endif %}{% endfor %}{% endif %}
+                    <a href="#paso-3" class="ds-btn ds-btn-secondary" data-ir-paso="3">Siguiente: Firmante y testigos
+                        <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                </div>
             </footer>
         </section>
 
@@ -214,7 +211,7 @@
                 {% if firmas_form.non_field_errors %}
                 <div class="ds-alert ds-alert-danger" style="margin-bottom:var(--ds-sp-4);"><div>{{ firmas_form.non_field_errors|striptags }}</div></div>
                 {% endif %}
-                <form method="post" action="{% url 'oficios:guardar_firmas' expediente.pk %}" class="ofi-form" id="form-firmas">
+                <form method="post" action="{% url 'oficios:guardar_firmas' expediente.pk %}" class="ofi-form" id="form-firmas" data-cambios>
                     {% csrf_token %}
                     <div class="ofi-firmas">
                         {% include 'oficios/_empleado_auto.html' with campo='firmante' etiqueta='Firmante (autoridad migratoria)' empleado=expediente.firmante pide_fundamento=True vacio='Sin firmante: no se puede imprimir.' %}
@@ -226,14 +223,17 @@
                         {% include 'oficios/_empleado_auto.html' with campo='testigo_1' etiqueta='Testigo de asistencia 1' empleado=expediente.testigo_1 %}
                         {% include 'oficios/_empleado_auto.html' with campo='testigo_2' etiqueta='Testigo de asistencia 2' empleado=expediente.testigo_2 %}
                     </div>
-                    <div class="ofi-form-acciones"><button type="submit" class="ds-btn ds-btn-primary">Guardar firmante y testigos</button></div>
+                    {# Su botón "Guardar firmante y testigos" va en el pie del panel (form=), como en los pasos 1 y 2. #}
                 </form>
             </div>
             <footer class="ofi-panel-pie">
                 {% if aplica_vuelo %}<a href="#paso-2" class="ds-btn ds-btn-ghost" data-ir-paso="2">{% else %}<a href="#paso-1" class="ds-btn ds-btn-ghost" data-ir-paso="1">{% endif %}
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Anterior</a>
-                <a href="#paso-4" class="ds-btn ds-btn-secondary" data-ir-paso="4">Siguiente: Evidencias
-                    <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                <div class="ofi-pie-acciones">
+                    <button type="submit" form="form-firmas" class="ds-btn ds-btn-primary">Guardar firmante y testigos</button>
+                    <a href="#paso-4" class="ds-btn ds-btn-secondary" data-ir-paso="4">Siguiente: Evidencias
+                        <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                </div>
             </footer>
         </section>
 
@@ -284,14 +284,14 @@
                 <div class="ofi-bloque" data-persona="familia">
                     <h3 class="ofi-bloque-titulo">Borradores para toda la familia</h3>
                     <p class="ds-small" style="margin:0;">Crea los mismos formatos para las {{ personas|length }} personas; a quien ya tenga un formato no se le duplica.</p>
-                    <form method="post" action="{% url 'oficios:crear_borradores_familia' expediente.pk %}" class="ofi-form">
+                    {# Su botón "Crear para toda la familia" va en el pie del panel (form=), como en los pasos 1 a 3. #}
+                    <form method="post" action="{% url 'oficios:crear_borradores_familia' expediente.pk %}" class="ofi-form" id="form-formatos-familia">
                         {% csrf_token %}
                         <ul class="ofi-formatos">
                             {% for plantilla, sugerido in plantillas_familia %}
                             <li class="ofi-formato"><label><input type="checkbox" name="plantillas" value="{{ plantilla.pk }}" {% if sugerido %}checked{% endif %}> {{ plantilla.clave }}. {{ plantilla.nombre }}</label></li>
                             {% endfor %}
                         </ul>
-                        <div class="ofi-form-acciones"><button type="submit" class="ds-btn ds-btn-primary">Crear para toda la familia</button></div>
                     </form>
                 </div>
                 {% endif %}
@@ -299,7 +299,7 @@
                 {% for persona in personas %}
                 <div class="ofi-bloque" data-persona="{{ persona.pk }}">
                     {% if personas|length > 1 %}<h3 class="ofi-bloque-titulo">{{ persona.nombre }}</h3>{% endif %}
-                    <form method="post" action="{% url 'oficios:crear_borradores' persona.pk %}" class="ofi-form">
+                    <form method="post" action="{% url 'oficios:crear_borradores' persona.pk %}" class="ofi-form" id="form-formatos-{{ persona.pk }}">
                         {% csrf_token %}
                         <ul class="ofi-formatos">
                             {% for plantilla, instancia in persona.formatos %}
@@ -316,7 +316,6 @@
                             </li>
                             {% endfor %}
                         </ul>
-                        <div class="ofi-form-acciones"><button type="submit" class="ds-btn ds-btn-primary">Crear borradores de los elegidos</button></div>
                     </form>
                 </div>
                 {% empty %}
@@ -326,8 +325,17 @@
             <footer class="ofi-panel-pie">
                 <a href="#paso-4" class="ds-btn ds-btn-ghost" data-ir-paso="4">
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Anterior</a>
-                <a href="#paso-6" class="ds-btn ds-btn-secondary" data-ir-paso="6">Siguiente: Revisar e imprimir
-                    <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                {# Un botón por formulario (familia o persona); el JS deja ver el de lo elegido en las pestañas. #}
+                <div class="ofi-pie-acciones">
+                    {% if personas|length > 1 and plantillas_familia %}
+                    <button type="submit" form="form-formatos-familia" class="ds-btn ds-btn-primary" data-persona="familia">Crear para toda la familia</button>
+                    {% endif %}
+                    {% for persona in personas %}
+                    <button type="submit" form="form-formatos-{{ persona.pk }}" class="ds-btn ds-btn-primary" data-persona="{{ persona.pk }}">Crear borradores de los elegidos{% if personas|length > 1 %}<span class="ofi-pie-nombre"> de {{ persona.nombre }}</span>{% endif %}</button>
+                    {% endfor %}
+                    <a href="#paso-6" class="ds-btn ds-btn-secondary" data-ir-paso="6">Siguiente: Revisar e imprimir
+                        <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                </div>
             </footer>
         </section>
 
@@ -457,13 +465,40 @@
                 <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
                 Agregar pasajeros del vuelo
             </a>
+            {% if personas %}<a href="?a_mano=1#agregar-a-mano" class="ds-btn ds-btn-sm ds-btn-ghost">Capturar persona a mano</a>{% endif %}
         </div>
     </aside>
 </div>
+
+{% comment %} Cambios sin guardar (static/oficios/cambios_sin_guardar.js): al cambiar de paso o de persona con
+   datos sin guardar. Esc o la X = seguir editando. data-url: el expediente limpio, para descartar con recarga. {% endcomment %}
+<dialog class="ds-modal" id="modal-cambios" aria-labelledby="mc-titulo" aria-describedby="mc-texto" data-url="{% url 'oficios:detalle' expediente.pk %}">
+    <div class="ds-modal-box ofi-modal-cambios">
+        <header class="ds-modal-header">
+            <h2 class="ds-h2 ofi-modal-titulo" id="mc-titulo">
+                <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+                Cambios sin guardar
+            </h2>
+            <button class="ds-btn ds-btn-icon ds-btn-ghost" type="button" aria-label="Seguir editando" data-mc="seguir">
+                <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </header>
+        <div class="ds-modal-body">
+            <p id="mc-texto" style="margin:0;">Cambiaste datos en <strong data-mc-donde></strong> y aún no los guardas. Si sigues sin guardar, se pierden.</p>
+        </div>
+        <footer class="ds-modal-footer">
+            <button type="button" class="ds-btn ds-btn-danger-ghost" data-mc="descartar">Descartar cambios</button>
+            <span class="ofi-modal-espacio"></span>
+            <button type="button" class="ds-btn ds-btn-secondary" data-mc="seguir">Seguir editando</button>
+            <button type="button" class="ds-btn ds-btn-primary" data-mc="guardar">Guardar y continuar</button>
+        </footer>
+    </div>
+</dialog>
 {% endblock %}
 
 {% block extra_js %}<script src="{% static 'oficios/autocompletar_empleado.js' %}"></script>
 <script src="{% static 'oficios/foto_captura.js' %}"></script>
+<script src="{% static 'oficios/cambios_sin_guardar.js' %}"></script>
 <script src="{% static 'oficios/expediente_pasos.js' %}"></script>
 <script src="{% static 'oficios/numero_acta.js' %}"></script>
 <script src="{% static 'oficios/elegir_filas.js' %}"></script>

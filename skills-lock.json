@@ -1,5 +1,12 @@
 {
   "skills": {
+    "django-patterns": {
+      "commit": "bf100d562a6643406a67a0ec3c63a6b68058112f",
+      "computedHash": "813575af295260cfe04c5690b15b4125fcec91db5bafb6730042692403f3161d",
+      "skillPath": "skills/django-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
     "ui-ux-pro-max": {
       "commit": "95b29e8302d486bb41278b3e0d3602637d7e059a",
       "computedHash": "5f678a8c5dc6cd73668cb1b69631dd0fd5b3d34570019d835bc60315f128ecaf",

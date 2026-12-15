@@ -173,3 +173,54 @@ class DocxTests(TestCase):
         documento = _abrir(render_docx([pieza]))
         self.assertEqual(documento.tables, [])
         self.assertEqual([p.text for p in documento.paragraphs][-2:], ['LIBRE', 'Hola'])
+
+
+class HojaMembretadaReducidaTests(SimpleTestCase):
+    """La hoja membretada entra a 200 dpi: a 300 dpi LibreOffice tardaba ~1 s más en el PDF (15/12/2026)."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+
+        from PIL import Image
+
+        from ..services import docx_oficio
+        self.docx_oficio = docx_oficio
+        docx_oficio._imagenes_membrete.cache_clear()
+        self.carpeta = Path(tempfile.mkdtemp())
+        self.grande = self.carpeta / 'grande.png'
+        Image.new('RGB', (2550, 3300), 'white').save(self.grande)
+        self.chica = self.carpeta / 'chica.png'
+        Image.new('RGB', (1000, 1294), 'white').save(self.chica)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.carpeta, ignore_errors=True)
+        self.docx_oficio._imagenes_membrete.cache_clear()
+
+    def imagenes(self, ruta, pie_bajo):
+        estado = ruta.stat()
+        return self.docx_oficio._imagenes_membrete(str(ruta), estado.st_mtime_ns, estado.st_size, pie_bajo)
+
+    def tamano(self, datos):
+        from PIL import Image
+        return Image.open(io.BytesIO(datos)).size
+
+    def test_se_reduce_a_200_dpi(self):
+        (hoja,) = self.imagenes(self.grande, False)
+        self.assertEqual(self.tamano(hoja), (1699, 2199))
+
+    def test_partida_con_pie_bajo(self):
+        arriba, abajo, fraccion = self.imagenes(self.grande, True)
+        self.assertEqual(self.tamano(arriba)[0], 1699)
+        self.assertEqual(self.tamano(arriba)[1] + self.tamano(abajo)[1], 2199)
+        self.assertAlmostEqual(fraccion, 0.80, places=2)
+
+    def test_una_chica_va_tal_cual(self):
+        (hoja,) = self.imagenes(self.chica, False)
+        self.assertEqual(hoja, self.chica.read_bytes())
+
+    def test_si_no_es_imagen_va_tal_cual(self):
+        raro = self.carpeta / 'raro.png'
+        raro.write_bytes(b'no soy imagen')
+        self.assertEqual(self.imagenes(raro, True), (b'no soy imagen',))

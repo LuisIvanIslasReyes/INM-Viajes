@@ -168,6 +168,7 @@ a.ofi-persona-item:hover { background: var(--ds-hover-bg); }
 .ofi-arribo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-sp-2) var(--ds-sp-4);
   margin-bottom: var(--ds-sp-4); padding: var(--ds-sp-3) var(--ds-sp-4); background: var(--ds-bg-sunken);
   border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); }
+.ofi-bloque > .ofi-arribo { margin-bottom: 0; }  /* el hueco ya lo da el .ofi-bloque */
 .ofi-arribo dl { display: flex; flex-wrap: wrap; gap: var(--ds-sp-2) var(--ds-sp-6); margin: 0; }
 .ofi-arribo dt { font-size: var(--ds-text-xs); color: var(--ds-text-3); }
 .ofi-arribo dd { margin: 0; font-weight: 600; color: var(--ds-text); }
@@ -176,9 +177,17 @@ a.ofi-persona-item:hover { background: var(--ds-hover-bg); }
 /* Centro · panel del paso */
 .ofi-panel { display: flex; flex-direction: column; min-height: 0; background: var(--ds-bg-surface);
   border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg, 12px); overflow: hidden; }
+/* El .ofi-panel del editor (arriba) trae gap y sticky: aquí no aplican (dejaban 16 px de más arriba y abajo del cuerpo). */
+.ofi-ws .ofi-panel { gap: 0; position: static; }
 .ofi-ws.is-js .ofi-panel { flex: 1; }
 .ofi-panel[hidden] { display: none; }
-.ofi-panel-cab { padding: var(--ds-sp-4) var(--ds-sp-6); border-bottom: 1px solid var(--ds-border); display: flex; flex-direction: column; gap: 4px; }
+/* Título y "Paso N de 6" en un solo renglón (el eyebrow va primero en el DOM, a la derecha en pantalla):
+   gana alto para el formulario en 1366×768. La descripción y las pestañas, abajo a lo ancho. */
+.ofi-panel-cab { padding: var(--ds-sp-3) var(--ds-sp-6); border-bottom: 1px solid var(--ds-border);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px var(--ds-sp-4); }
+.ofi-panel-cab > * { grid-column: 1 / -1; }
+.ofi-panel-cab > .ofi-panel-eyebrow { grid-column: 2; grid-row: 1; }
+.ofi-panel-cab > .ofi-panel-titulo { grid-column: 1; grid-row: 1; }
 .ofi-panel-eyebrow { margin: 0; font-size: var(--ds-text-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ds-guinda-700); }
 .ofi-panel-titulo { margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; color: var(--ds-text); }
 .ofi-panel-titulo:focus { outline: none; }
@@ -187,6 +196,24 @@ a.ofi-persona-item:hover { background: var(--ds-hover-bg); }
 .ofi-panel-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: var(--ds-sp-3) var(--ds-sp-6);
   border-top: 1px solid var(--ds-border); background: var(--ds-bg-sunken); }
 .ofi-pie-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ofi-pie-acciones [hidden] { display: none; }
+.ofi-pie-acciones { align-items: center; }
+
+/* Cambios sin guardar (cambios_sin_guardar.js): «● Sin guardar» junto al botón que guarda */
+.ofi-sin-guardar { display: none; align-items: center; gap: 6px; font-size: var(--ds-text-sm); font-weight: 600;
+  color: var(--ds-on-warning, #6B4409); }
+.ofi-sin-guardar.is-activo { display: inline-flex; }
+.ofi-sin-guardar.is-activo[hidden] { display: none; }
+.ofi-sin-guardar-punto { width: 8px; height: 8px; border-radius: 999px; background: var(--ds-warning-accent, #E4A93C); }
+.ofi-form-acciones .ofi-sin-guardar.is-activo { align-self: center; }
+.ofi-modal-cambios { width: min(600px, calc(100vw - 32px)); }
+.ofi-modal-titulo { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
+.ofi-modal-titulo .ds-icon { color: var(--ds-warning, #8C5A10); }
+.ofi-modal-cambios .ds-modal-footer { flex-wrap: wrap; }
+.ofi-modal-espacio { flex: 1; }
+.ofi-modal-cambios [hidden] { display: none; }
+.ofi-ws.is-js .ofi-pie-nombre { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Paso 5: elegir e imprimir ahí mismo */
 .ofi-paquete { display: flex; flex-direction: column; gap: var(--ds-sp-3); }
@@ -213,16 +240,40 @@ a.ofi-persona-item:hover { background: var(--ds-hover-bg); }
 .ofi-ws.is-js .ofi-panel-cuerpo .ofi-form-acciones { position: sticky; bottom: calc(-1 * var(--ds-sp-6)); z-index: 2;
   margin-inline: calc(-1 * var(--ds-sp-6)); padding: var(--ds-sp-3) var(--ds-sp-6);
   background: var(--ds-bg-surface); border-top: 1px solid var(--ds-border); }
-.ofi-agregar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-sp-3); padding-top: var(--ds-sp-4); border-top: 1px solid var(--ds-border); }
-.ofi-agregar-titulo { margin: 0; font-weight: 600; }
+.ofi-agregar { display: flex; flex-direction: column; gap: var(--ds-sp-3); }
+.ofi-bloque + .ofi-agregar { padding-top: var(--ds-sp-4); border-top: 1px solid var(--ds-border); }
+.ofi-agregar-titulo { margin: 0; font-size: var(--ds-text-base, 1rem); font-weight: 700; }
 
 /* Motivo de rechazo (persona con R): va primero y resaltado mientras falte */
-.ofi-motivo { padding: var(--ds-sp-3) var(--ds-sp-4); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); background: var(--ds-bg-sunken); }
+.ofi-motivo { padding: var(--ds-sp-2) var(--ds-sp-4) var(--ds-sp-3); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); background: var(--ds-bg-sunken); }
 .ofi-motivo.is-falta { border-color: var(--ds-warning-accent, #E4A93C); background: var(--ds-warning-container, #FBF0DC); box-shadow: inset 4px 0 0 var(--ds-warning-accent, #E4A93C); }
 .ofi-motivo.is-falta select { border-color: var(--ds-warning, #8C5A10); }
-.ofi-motivo-ayuda { margin: 6px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--ds-text-sm); color: var(--ds-text-2, var(--ds-text)); }
+.ofi-motivo-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--ds-sp-3); }
+.ofi-motivo-ayuda { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--ds-text-sm); color: var(--ds-text-2, var(--ds-text)); }
 .ofi-motivo.is-falta .ofi-motivo-ayuda { color: var(--ds-on-warning, #6B4409); }
 .ofi-motivo-ayuda .ds-icon { color: var(--ds-warning, #8C5A10); }
+
+/* Paso 1 · Persona | Llegada y entrevista, lado a lado, 2 columnas cada uno (3 renglones en total) */
+.ofi-grupos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--ds-sp-4); }
+.ofi-grupo { margin: 0; padding: 0 var(--ds-sp-6) 0 0; border: 0; min-width: 0; }
+.ofi-grupo + .ofi-grupo { padding: 0 0 0 var(--ds-sp-6); border-left: 1px solid var(--ds-border); }
+/* float: la leyenda se comporta como bloque normal (margen y ancho) */
+.ofi-grupo-titulo { float: left; width: 100%; padding: 0; margin: 0 0 var(--ds-sp-2); font-size: var(--ds-text-xs); font-weight: 700;
+  letter-spacing: .05em; text-transform: uppercase; color: var(--ds-text-3); }
+.ofi-grupo-campos { clear: both; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-sp-3) var(--ds-sp-4); }
+.ofi-grupo-campos .ofi-campo-acta { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(7rem, 1fr) auto;
+  align-items: center; gap: var(--ds-sp-15) var(--ds-sp-3); }
+.ofi-campo-acta > .ds-label, .ofi-campo-acta > .ds-error-text { grid-column: 1 / -1; }
+/* Paso 2 · Vuelo de regreso: vuelo | fecha; la hora bajo la fecha; el destino a lo ancho (el nombre del país es largo).
+   Aerolínea: una columna (aerolínea y representante, ambos largos). */
+.ofi-grupo-regreso > .ofi-c-hora_salida { grid-column: 2; }
+.ofi-grupo-regreso > .ofi-c-destino { grid-column: 1 / -1; }
+.ofi-grupo-una { grid-template-columns: minmax(0, 1fr); }
+.ofi-grupo-una > .ofi-campo-ancho, .ofi-grupo-una > .ofi-representante { max-width: none; }
+@media (max-width: 760px) {
+  .ofi-grupos { grid-template-columns: minmax(0, 1fr); }
+  .ofi-grupo, .ofi-grupo + .ofi-grupo { padding: 0; border: 0; }
+}
 
 /* Número de acta: vista previa en vivo de cómo sale en el oficio; el consecutivo resaltado */
 .ofi-acta-vista { font-variant-numeric: tabular-nums; }

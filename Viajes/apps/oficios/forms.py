@@ -1,3 +1,5 @@
+from datetime import time, timedelta
+
 from django import forms
 from django.db.models import Q
 from django.utils import timezone
@@ -16,6 +18,7 @@ from .models import (
     PlantillaOficioIdioma,
     RepresentanteAerolinea,
 )
+from .services.expedientes import es_sr_r
 
 
 def _con_clases(form):
@@ -26,6 +29,9 @@ def _con_clases(form):
             continue
         clase = 'ds-select' if isinstance(widget, forms.Select) else 'ds-input'
         widget.attrs.setdefault('class', clase)
+
+
+HORA_SALIDA_POR_OMISION = time(7, 20)
 
 
 class FechaInput(forms.DateInput):
@@ -86,6 +92,21 @@ def _solo_digitos(maximo_digitos):
     })
 
 
+class MotivoSelect(forms.Select):
+    """Menú del motivo de rechazo: cada opción dice solo el supuesto («Falta de visa válida y vigente»);
+    el texto completo va en title y el fundamento en data-fundamento (numero_acta.js lo pinta abajo).
+    Con el texto completo el menú nativo salía más ancho que el select y en Firefox sobre Wayland
+    se reacomodaba bajo el puntero: el mismo clic que lo abría lo cerraba."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opcion = super().create_option(name, value, label, selected, index, subindex, attrs)
+        motivo = getattr(value, 'instance', None)
+        if motivo is not None:
+            opcion['attrs']['title'] = motivo.texto
+            opcion['attrs']['data-fundamento'] = motivo.fundamento
+        return opcion
+
+
 class PersonaForm(forms.ModelForm):
     # Para todos los expedientes (SR + I y R). En el modelo siguen siendo texto: la sala se guarda
     # como «1» y el acta completa (ORBC/AIMMTJ/AR000450/2026), que es lo que imprimen los oficios.
@@ -103,15 +124,23 @@ class PersonaForm(forms.ModelForm):
         # El vuelo de regreso y la aerolínea van aparte, en el paso 2 (VueloForm, solo SR + R).
         fields = ['nombre', 'nacionalidad', 'fecha_nacimiento', 'documento', 'sexo', 'idioma',
                   'vuelo', 'fecha_arribo', 'origen', 'sala_entrevista', 'numero_acta', 'motivo_rechazo']
-        widgets = {'fecha_nacimiento': FechaInput(), 'fecha_arribo': FechaInput()}
+        widgets = {'fecha_nacimiento': FechaInput(), 'fecha_arribo': FechaInput(),
+                   'motivo_rechazo': MotivoSelect()}
         labels = {'vuelo': 'Vuelo de arribo'}
 
     def __init__(self, *args, expediente=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['motivo_rechazo'].queryset = MotivoRechazo.objects.filter(activo=True)
-        self.fields['motivo_rechazo'].empty_label = '— Sin motivo —'
+        motivo = self.fields['motivo_rechazo']
+        motivo.queryset = MotivoRechazo.objects.filter(activo=True)
+        motivo.empty_label = '— Sin motivo —'
+        motivo.label_from_instance = lambda m: m.resumen
         if expediente is None and self.instance.expediente_id:
             expediente = self.instance.expediente
+        # Internación: no hay motivo de rechazo que capturar (salvo que el pasajero traiga R del vuelo:
+        # ahí sigue siendo obligatorio). Sin el campo, lo que ya tuviera guardado no se toca.
+        if (expediente and expediente.resultado == Expediente.Resultado.INTERNACION
+                and not es_sr_r(expediente, self.instance if self.instance.pk else None)):
+            del self.fields['motivo_rechazo']
         # El año del acta es el del expediente (el de hoy para una persona aún sin expediente).
         self.anio_acta = (expediente.fecha if expediente else timezone.localdate()).year
         # Lo guardado es texto: se muestra como número (sala vacía o no numérica → 1).
@@ -123,12 +152,32 @@ class PersonaForm(forms.ModelForm):
                      'aria-describedby': f'{self["numero_acta"].auto_id}-vista'})
         _con_clases(self)
 
+    # Paso 1: dos grupos lado a lado (2 columnas cada uno) para que todo quepa sin scroll en 1366×768.
+    GRUPOS = (
+        ('Persona', ('nombre', 'nacionalidad', 'fecha_nacimiento', 'documento', 'sexo', 'idioma')),
+        ('Llegada y entrevista', ('vuelo', 'fecha_arribo', 'origen', 'sala_entrevista', 'numero_acta')),
+    )
+
+    @property
+    def grupos(self):
+        return [(titulo, [self[n] for n in nombres if n in self.fields]) for titulo, nombres in self.GRUPOS]
+
     def clean_sala_entrevista(self):
         return str(self.cleaned_data['sala_entrevista'])
 
     def clean_numero_acta(self):
         numero = self.cleaned_data.get('numero_acta')
         return formatear_acta(numero, self.anio_acta) if numero else ''
+
+    def fundamento_motivo(self):
+        """Fundamento legal del motivo elegido ahora ('' sin motivo): va bajo el menú."""
+        if 'motivo_rechazo' not in self.fields:
+            return ''
+        pk = str(self['motivo_rechazo'].value() or '')
+        if not pk.isdigit():
+            return ''
+        motivo = self.fields['motivo_rechazo'].queryset.filter(pk=pk).first()
+        return motivo.fundamento if motivo else ''
 
     def acta_vista(self):
         """Cómo saldrá el acta en el oficio con lo escrito ahora: {prefijo, numero, anio}."""
@@ -172,6 +221,16 @@ class VueloForm(forms.ModelForm):
         arribo = self.instance.vuelo
         if not self.initial.get('vuelo_regreso'):
             self.initial['vuelo_regreso'] = vuelo_de_regreso(arribo)
+        # Sin fecha/hora guardadas se sugiere mañana a las 7:20 (petición del usuario, 15/12/2026);
+        # nunca antes del arribo, que no pasaría la validación. Solo se guarda al «Guardar datos del vuelo».
+        if not self.initial.get('fecha_salida'):
+            manana = timezone.localdate() + timedelta(days=1)
+            fecha_arribo = self.instance.fecha_arribo
+            self.initial['fecha_salida'] = max(manana, fecha_arribo) if fecha_arribo else manana
+            self.fields['fecha_salida'].help_text = 'Sugerida: mañana.'
+        if not self.initial.get('hora_salida'):
+            self.initial['hora_salida'] = HORA_SALIDA_POR_OMISION
+            self.fields['hora_salida'].help_text = 'Sugerida: 07:20.'
         # Con clave en el catálogo manda el catálogo (el nombre completo); sin clave, lo de la persona.
         self.prefijo = prefijo_de_vuelo(arribo)
         catalogo = aerolinea_de_vuelo(arribo)
@@ -185,6 +244,8 @@ class VueloForm(forms.ModelForm):
             campo.required = True
             # Sin corrector: claves y nombres propios en mayúsculas salen subrayados como error.
             campo.widget.attrs.update({'placeholder': ejemplo, 'autocapitalize': 'characters', 'spellcheck': 'false'})
+        # «Cámbialo si es otro.» (del modelo) ya lo dice la descripción del paso: fuera, para que quepa sin scroll.
+        self.fields['vuelo_regreso'].help_text = self.fields['destino'].help_text = ''
         _con_clases(self)
 
     def save(self, commit=True):
@@ -253,7 +314,7 @@ class VarianteForm(forms.ModelForm):
 class RepresentanteForm(forms.ModelForm):
     class Meta:
         model = RepresentanteAerolinea
-        fields = ['nombre', 'tia', 'cargo', 'activo']
+        fields = ['nombre', 'apodo', 'tia', 'cargo', 'activo']
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

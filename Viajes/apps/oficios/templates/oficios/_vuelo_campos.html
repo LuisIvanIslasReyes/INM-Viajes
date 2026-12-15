@@ -1,0 +1,23 @@
+{% comment %} Paso 2 · campos de VueloForm, como el paso 1: dos grupos lado a lado para que quepa sin
+   scroll en 1366×768. Vuelo de regreso: vuelo | fecha, la hora bajo la fecha y el destino a lo ancho
+   (el nombre del país es largo). Aerolínea: la aerolínea y su representante (buscador).
+   Parámetro: form (VueloForm). {% endcomment %}
+{% if form.non_field_errors %}<div class="ds-alert ds-alert-danger"><div>{{ form.non_field_errors|striptags }}</div></div>{% endif %}
+<div class="ofi-grupos">
+    <fieldset class="ofi-grupo">
+        <legend class="ofi-grupo-titulo">Vuelo de regreso</legend>
+        <div class="ofi-grupo-campos ofi-grupo-regreso">
+            {% include 'oficios/_campo.html' with campo=form.vuelo_regreso %}
+            {% include 'oficios/_campo.html' with campo=form.fecha_salida %}
+            {% include 'oficios/_campo.html' with campo=form.hora_salida %}
+            {% include 'oficios/_campo.html' with campo=form.destino %}
+        </div>
+    </fieldset>
+    <fieldset class="ofi-grupo">
+        <legend class="ofi-grupo-titulo">Aerolínea</legend>
+        <div class="ofi-grupo-campos ofi-grupo-una">
+            {% include 'oficios/_campo.html' with campo=form.aerolinea %}
+            {% include 'oficios/_representante_auto.html' %}
+        </div>
+    </fieldset>
+</div>

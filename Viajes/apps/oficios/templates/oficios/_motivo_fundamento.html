@@ -1,0 +1,3 @@
+{% comment %} Fundamento legal del motivo de rechazo elegido, bajo su menú (las opciones solo dicen el supuesto).
+   Parámetro: campo (form.motivo_rechazo). numero_acta.js lo cambia al elegir otro motivo. {% endcomment %}
+{% with fundamento=campo.form.fundamento_motivo %}<p class="ds-help ofi-motivo-fundamento" data-motivo-fundamento{% if not fundamento %} hidden{% endif %}>Fundamento: <span>{{ fundamento }}</span></p>{% endwith %}

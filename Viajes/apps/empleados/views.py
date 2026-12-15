@@ -75,9 +75,10 @@ def listado(request):
 
 @flujo_principal_required
 def buscar(request):
-    """Autocompletar: hasta 20 empleados activos marcados como firmante habitual."""
-    qs, _q, _m = _filtrar(request, Empleado.objects.filter(activo=True, firmante_habitual=True))
-    empleados = list(qs[:LIMITE_BUSQUEDA])
+    """Autocompletar: empleados activos marcados como firmante habitual. Sin texto (al enfocar la
+    caja) salen todos, porque es una lista corta que arma el SuperUser; con texto, hasta 20."""
+    qs, q, _m = _filtrar(request, Empleado.objects.filter(activo=True, firmante_habitual=True))
+    empleados = list(qs[:LIMITE_BUSQUEDA] if q else qs)
     precargar_fundamentos(empleados)
     datos = [
         {

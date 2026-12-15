@@ -14,6 +14,14 @@ class RepresentanteAerolineaModeloTests(TestCase):
         self.assertEqual(r.tia, '2615987')
         self.assertEqual(r.cargo, 'REPRESENTANTE LEGAL')
         self.assertTrue(r.activo)
+        self.assertEqual(r.apodo, '')
+        self.assertEqual(r.texto_busqueda, 'JUAN PÉREZ LÓPEZ')
+
+    def test_apodo_solo_quita_espacios_y_se_muestra_en_el_buscador(self):
+        r = RepresentanteAerolinea.objects.create(nombre='juan pérez', apodo='  El   Güero ')
+        self.assertEqual(r.apodo, 'El Güero')
+        self.assertEqual(r.texto_busqueda, 'El Güero')
+        self.assertEqual(str(r), 'JUAN PÉREZ (El Güero) — REPRESENTANTE LEGAL')
 
     def test_activos_primero(self):
         RepresentanteAerolinea.objects.create(nombre='ANA', activo=False)
@@ -44,12 +52,15 @@ class RepresentanteVistasTests(TestCase):
         self.assertContains(resp, 'value="2615987"')
         self.assertContains(resp, 'value="REPRESENTANTE LEGAL"')
         resp = self.client.post(reverse('oficios:representantes'), {
-            'nombre': 'maría gómez', 'tia': '2615987', 'cargo': 'REPRESENTANTE LEGAL', 'activo': 'on',
+            'nombre': 'maría gómez', 'apodo': 'Mary', 'tia': '2615987', 'cargo': 'REPRESENTANTE LEGAL', 'activo': 'on',
         })
         self.assertRedirects(resp, reverse('oficios:representantes'))
         r = RepresentanteAerolinea.objects.get()
-        self.assertEqual((r.nombre, r.tia, r.cargo, r.activo), ('MARÍA GÓMEZ', '2615987', 'REPRESENTANTE LEGAL', True))
-        self.assertContains(self.client.get(reverse('oficios:representantes')), 'MARÍA GÓMEZ')
+        self.assertEqual((r.nombre, r.apodo, r.tia, r.cargo, r.activo),
+                         ('MARÍA GÓMEZ', 'Mary', '2615987', 'REPRESENTANTE LEGAL', True))
+        listado = self.client.get(reverse('oficios:representantes'))
+        self.assertContains(listado, 'MARÍA GÓMEZ')
+        self.assertContains(listado, '<td>Mary</td>', html=True)
 
     def test_alta_sin_nombre_no_guarda(self):
         self.client.force_login(self.aero)
@@ -144,6 +155,31 @@ class RepresentanteEnPaso2Tests(TestCase):
 
         self.client.force_login(self.general)
         self.assertEqual(self.client.get(url).status_code, 302)  # solo flujo principal
+
+    def test_buscar_por_apodo_muestra_apodo_y_nombre_real(self):
+        url = reverse('oficios:buscar_representantes')
+        RepresentanteAerolinea.objects.filter(pk=self.beto.pk).update(apodo='Lunita')
+        r, = self.client.get(url, {'q': 'luni'}).json()['resultados']
+        self.assertEqual((r['id'], r['texto'], r['apodo']), (self.beto.pk, 'Lunita', 'Lunita'))
+        self.assertEqual(r['detalle'], 'BETO LUNA · TIA 2615987 · SUPERVISOR')
+        # Por nombre real también se encuentra.
+        self.assertEqual([x['texto'] for x in self.client.get(url, {'q': 'beto'}).json()['resultados']], ['Lunita'])
+
+    def test_con_apodo_el_oficio_lleva_el_nombre_real(self):
+        RepresentanteAerolinea.objects.filter(pk=self.ana.pk).update(apodo='Anita')
+        e = Escenario(self.aero)
+        e.expediente.resultado = Expediente.Resultado.RECHAZO
+        e.expediente.save()
+        v = f'v{e.persona.pk}'
+        self.client.post(reverse('oficios:guardar_vuelo', args=[e.persona.pk]), {
+            f'{v}-vuelo_regreso': 'HU7926', f'{v}-aerolinea': 'HAINAN AIRLINES', f'{v}-destino': 'PEKÍN, CHINA',
+            f'{v}-representante': self.ana.pk})
+        resp = self.client.get(reverse('oficios:detalle', args=[e.expediente.pk]))
+        self.assertContains(resp, 'value="Anita"')  # en pantalla, el apodo...
+        self.assertContains(resp, 'ANA RUIZ · TIA 111')  # ...con el nombre real abajo
+        e.persona.refresh_from_db()
+        oficio = OficioInstancia.objects.create(persona=e.persona, plantilla=e.p11)
+        self.assertEqual(servicio.contexto_para(oficio)['representante_nombre'], 'ANA RUIZ')
 
     def test_elegir_en_el_paso_2(self):
         e = Escenario(self.aero)

@@ -83,19 +83,35 @@
         if (falta) falta.scrollIntoView({ block: 'center' });
     }
 
+    // Antes de dejar el paso (o la persona) que se ve: si hay cambios sin guardar, cambios_sin_guardar.js
+    // pregunta primero; si no, sigue de inmediato. El destino va como ancla para «Guardar y continuar».
+    function siSePuedeIr(paso, persona, accion) {
+        paso = Math.min(Math.max(paso || 1, 1), total);
+        var destino = personaPara(paneles[paso - 1], persona || estado.persona);
+        if (!window.ofiCambios || (paso === estado.paso && destino === estado.persona)) { accion(); return; }
+        var ancla = 'paso-' + paso + (destino && personas.length > 1 ? '-p' + destino : '');
+        window.ofiCambios.confirmar(paneles[estado.paso - 1], ancla, accion);
+    }
+
     // ---- clics: pasos, Anterior/Siguiente, persona (carril o pestañas)
     ws.addEventListener('click', function (ev) {
         var ir = ev.target.closest('[data-ir-paso]');
         if (ir) {
             ev.preventDefault();
-            mostrar(+ir.getAttribute('data-ir-paso'), ir.getAttribute('data-ir-persona'), { push: true, arriba: true, enfocar: true });
-            enfocarPendiente();
+            var paso = +ir.getAttribute('data-ir-paso'), persona = ir.getAttribute('data-ir-persona');
+            siSePuedeIr(paso, persona, function () {
+                mostrar(paso, persona, { push: true, arriba: true, enfocar: true });
+                enfocarPendiente();
+            });
             return;
         }
         var elegir = ev.target.closest('[data-elegir-persona]');
         if (elegir) {
             ev.preventDefault();
-            mostrar(estado.paso, elegir.getAttribute('data-elegir-persona'), { push: true, arriba: true });
+            var elegida = elegir.getAttribute('data-elegir-persona');
+            siSePuedeIr(estado.paso, elegida, function () {
+                mostrar(estado.paso, elegida, { push: true, arriba: true });
+            });
         }
     });
 
@@ -108,15 +124,21 @@
     var inicial = leerHash();
     var pasoServidor = +ws.getAttribute('data-paso-inicial') || 0;  // solo cuando el servidor regresa con errores
     var personaServidor = ws.getAttribute('data-persona-inicial') || null;
-    if (personaServidor === 'nueva') {
-        var mano = document.getElementById('agregar-a-mano');
-        if (mano) mano.open = true;
-        personaServidor = null;
-    }
+    // Captura a mano (paso 1): al regresar con errores o desde "Capturar persona a mano" (#agregar-a-mano).
+    var mano = document.getElementById('agregar-a-mano');
+    var aMano = mano && (personaServidor === 'nueva' || window.location.hash === '#agregar-a-mano');
+    if (personaServidor === 'nueva') personaServidor = null;
     if (pasoServidor) mostrar(pasoServidor, personaServidor);
     else if (inicial) mostrar(inicial.paso || +ws.getAttribute('data-paso-actual') || 1, inicial.persona);
     else mostrar(+ws.getAttribute('data-paso-actual') || 1, null);
-    enfocarPendiente();
+    if (aMano) {
+        if (estado.paso !== 1) mostrar(1, null);
+        mano.scrollIntoView({ block: 'start' });
+        var primero = mano.querySelector('.ds-input, .ds-select');
+        if (primero) primero.focus({ preventScroll: true });
+    } else {
+        enfocarPendiente();
+    }
 
     // ---- alto del área de trabajo = lo que queda de la ventana
     var escritorio = window.matchMedia('(min-width: 1100px)');

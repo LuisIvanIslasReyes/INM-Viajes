@@ -118,3 +118,9 @@
 .ds-combo-opt mark { background: var(--ds-guinda-100); color: inherit; border-radius: 2px; padding: 0 1px; }
 .ds-combo-opt .ds-combo-count { flex: none; font-size: var(--ds-text-xs); color: var(--ds-text-muted); font-variant-numeric: tabular-nums; }
 .ds-combo-empty { padding: var(--ds-sp-3); font-size: var(--ds-text-sm); color: var(--ds-text-muted); }
+
+/* Oficio 03: aviso de "sin agente" + botón para quitar al agente precargado */
+.oficio03-sin-agente { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-sp-3); margin-top: 2px; }
+.oficio03-sin-agente .ds-btn { flex: none; }
+#modalOficio03 .emp-auto-info:empty { display: none; }  /* sin agente no deja un renglón en blanco */
+#btnQuitarAgente03[hidden] { display: none; }  /* .ds-btn fija display y anula el atributo hidden */

@@ -343,7 +343,8 @@
    Región global (en base_ds.html): <div class="ds-toasts" role="status" aria-live="polite"></div>
    JS: dsToast('Registro actualizado', 'success') — ver base_ds.html. */
 .ds-toasts {
-  position: fixed; right: var(--ds-sp-4); bottom: var(--ds-sp-4);
+  /* Arriba a la derecha, justo debajo del navbar (56px + 2px de borde). */
+  position: fixed; right: var(--ds-sp-4); top: calc(58px + var(--ds-sp-3));
   z-index: var(--ds-z-toast);
   display: flex; flex-direction: column; gap: var(--ds-sp-2);
   max-width: min(420px, calc(100vw - 32px));

@@ -553,6 +553,14 @@ class VistasTests(TestCase):
         self.assertEqual([r['numero_empleado'] for r in datos], ['1002'])
         self.assertEqual(self.client.get(reverse('empleados:buscar'), {'q': 'melissa'}).json()['resultados'], [])
 
+    def test_buscar_sin_texto_trae_todos_los_habituales(self):
+        """Al enfocar la caja (sin texto) salen todos los firmantes habituales; con texto, hasta 20."""
+        aplicar_empleados([fila(100 + i, f'9{i:03d}', f'FIRMANTE {i}', 'PRUEBA') for i in range(25)])
+        Empleado.objects.filter(apellidos='PRUEBA').update(firmante_habitual=True)
+        self.client.force_login(self.aeropuerto)
+        self.assertEqual(len(self.client.get(reverse('empleados:buscar')).json()['resultados']), 25)
+        self.assertEqual(len(self.client.get(reverse('empleados:buscar'), {'q': 'prueba'}).json()['resultados']), 20)
+
     def test_solo_superuser_sincroniza(self):
         for usuario in (self.aeropuerto, self.general):
             with self.subTest(usuario=usuario.username):

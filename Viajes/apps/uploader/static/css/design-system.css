@@ -263,7 +263,7 @@ body.ds-body {
   100% { background-position: -200% 0; }
 }
 @keyframes ds-toast-in {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(-8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 @keyframes ds-spin { to { transform: rotate(360deg); } }

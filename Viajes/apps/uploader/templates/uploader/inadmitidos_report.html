@@ -32,7 +32,7 @@
     .hidden { display: none !important; }
     /* Shim de toasts: el JS inyecta markup daisy (alert/toast) y base_ds no
        carga daisy. Damos posición y color con tokens del design system. */
-    #toast-container { position: fixed; bottom: 1rem; right: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 60; }
+    #toast-container { position: fixed; top: calc(58px + .75rem); bottom: auto; right: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 60; }
     #toast-container .alert { display: flex; align-items: center; gap: .5rem; padding: .7rem 1rem; border-radius: 10px; color: #fff; box-shadow: var(--ds-shadow-md); font-weight: 600; max-width: 360px; }
     #toast-container .alert-success { background: var(--ds-success); }
     #toast-container .alert-error   { background: var(--ds-danger); }

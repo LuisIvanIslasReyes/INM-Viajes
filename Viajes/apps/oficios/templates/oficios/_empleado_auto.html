@@ -1,12 +1,12 @@
 {% comment %} Autocompletado de un empleado (static/oficios/autocompletar_empleado.js).
    Parámetros: campo (name del input oculto), etiqueta, empleado (Empleado o None),
    pide_fundamento (bool: avisa si no tiene), vacio (texto de ayuda sin empleado),
-   minimo (opcional: letras para buscar; '0' = al enfocar lista todos los firmantes habituales).
+   minimo (opcional: letras para buscar; por omisión '0' = al enfocar lista todos los firmantes habituales).
 {% endcomment %}
-<div class="ds-field emp-auto" data-empleado-auto data-url="{% url 'empleados:buscar' %}" data-fundamento="{{ pide_fundamento|yesno:'1,0' }}"{% if minimo %} data-minimo="{{ minimo }}"{% endif %}>
+<div class="ds-field emp-auto" data-empleado-auto data-url="{% url 'empleados:buscar' %}" data-fundamento="{{ pide_fundamento|yesno:'1,0' }}" data-minimo="{{ minimo|default:'0' }}">
     <label class="ds-label" for="auto-{{ campo }}">{{ etiqueta }}</label>
     <input type="text" id="auto-{{ campo }}" class="ds-input" data-auto-texto
-           value="{{ empleado.nombre_para_oficio|default:'' }}" placeholder="Busca un firmante habitual por nombre o número…">
+           value="{{ empleado.nombre_para_oficio|default:'' }}" placeholder="Elige de la lista o busca por nombre o número…">
     <input type="hidden" name="{{ campo }}" data-auto-valor value="{{ empleado.pk|default:'' }}">
     <ul class="emp-auto-lista" role="listbox" hidden></ul>
     <p class="ds-small emp-auto-info" data-auto-info>{% if empleado %}{{ empleado.cargo|default:"Sin cargo" }}{% if pide_fundamento %} · {% if empleado.fundamento %}Fundamento: {{ empleado.fundamento }}{% else %}⚠ Sin fundamento: no podrá imprimir{% endif %}{% endif %}{% else %}{{ vacio|default:"" }}{% endif %}</p>

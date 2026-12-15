@@ -21,13 +21,14 @@
         <div class="ds-table-wrap" tabindex="0" role="region" aria-label="Representantes" style="border:0;">
             <table class="ds-table">
                 <thead><tr>
-                    <th scope="col">Nombre</th><th scope="col">TIA</th><th scope="col">Cargo</th><th scope="col">Estado</th>
+                    <th scope="col">Nombre</th><th scope="col">Apodo</th><th scope="col">TIA</th><th scope="col">Cargo</th><th scope="col">Estado</th>
                     <th scope="col" style="text-align:right;">Acciones</th>
                 </tr></thead>
                 <tbody>
                     {% for r in representantes %}
                     <tr>
                         <td><a href="{% url 'oficios:representante_editar' r.pk %}" style="font-weight:600;">{{ r.nombre }}</a></td>
+                        <td>{{ r.apodo|default:'—' }}</td>
                         <td class="ds-tabular">{{ r.tia }}</td>
                         <td>{{ r.cargo }}</td>
                         <td>{% if r.activo %}<span class="ds-badge ds-badge-success">Activo</span>{% else %}<span class="ds-badge">Inactivo</span>{% endif %}</td>
@@ -64,7 +65,7 @@
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="5"><div class="ds-empty"><h3 class="ds-h3">Sin representantes</h3><p class="ds-small">Agrega el primero con el formulario de abajo.</p></div></td></tr>
+                    <tr><td colspan="6"><div class="ds-empty"><h3 class="ds-h3">Sin representantes</h3><p class="ds-small">Agrega el primero con el formulario de abajo.</p></div></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

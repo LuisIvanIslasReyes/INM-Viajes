@@ -11,6 +11,8 @@
  *
  * data-fundamento="1": avisa si el empleado elegido no tiene fundamento (solo el firmante lo necesita).
  * Borrar el texto deja el campo vacío.
+ * Al elegir o vaciar, la caja emite `auto:cambio` (burbujea) para quien quiera reaccionar.
+ * Para vaciarla desde fuera: `caja.dispatchEvent(new CustomEvent('auto:limpiar'))`.
  *
  * También sirve para otros catálogos ([data-auto-buscar], p. ej. representantes de la aerolínea en el
  * paso 2): si cada resultado trae {id, texto, detalle}, se muestran esos. Opcionales en la caja:
@@ -79,6 +81,11 @@
             ultimoElegido = texto.value;
             if (ayuda) ayuda.textContent = info(emp, pideFundamento);
             cerrar();
+            avisar();
+        }
+
+        function avisar() {
+            caja.dispatchEvent(new CustomEvent('auto:cambio', { bubbles: true, detail: { id: valor.value } }));
         }
 
         function buscar(todos) {
@@ -91,13 +98,25 @@
                 .catch(function () { resultados = []; cerrar(); });
         }
 
+        // Vaciado desde fuera (p. ej. la modal del 03 al abrirse): olvida también lo último elegido,
+        // para que al perder el foco no regrese a ese nombre.
+        caja.addEventListener('auto:limpiar', function () {
+            clearTimeout(temporizador);
+            cerrar();
+            valor.value = '';
+            texto.value = '';
+            ultimoElegido = '';
+            if (ayuda) ayuda.textContent = '';
+            avisar();
+        });
+
         texto.setAttribute('role', 'combobox');
         texto.setAttribute('aria-autocomplete', 'list');
         texto.setAttribute('aria-expanded', 'false');
         texto.setAttribute('autocomplete', 'off');
 
         texto.addEventListener('input', function () {
-            if (!texto.value.trim()) { valor.value = ''; if (ayuda) ayuda.textContent = ''; }
+            if (!texto.value.trim() && valor.value) { valor.value = ''; if (ayuda) ayuda.textContent = ''; avisar(); }
             clearTimeout(temporizador);
             temporizador = setTimeout(buscar, 250);
         });

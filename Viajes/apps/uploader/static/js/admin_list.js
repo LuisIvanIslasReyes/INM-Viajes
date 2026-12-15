@@ -595,8 +595,9 @@ function actualizarFilaToggle(row, data) {
 //   Clic → modal para elegir al agente que canaliza (firmantes habituales,
 //   oficios/autocompletar_empleado.js) → el servidor arma el PDF y se abre
 //   directo el cuadro de impresión desde un <iframe> oculto (mismo truco que
-//   oficios/imprimir_pdf.js). El último agente elegido queda guardado en el
-//   navegador para no buscarlo en cada pasajero.
+//   oficios/imprimir_pdf.js). El agente es opcional: sin él la línea de firma
+//   sale sin nombre (el botón lo dice: «Imprimir sin agente»). La modal abre
+//   siempre vacía: en cada impresión el usuario decide si lleva agente y cuál.
 // =====================================================================
 (function () {
     const modal = document.getElementById('modalOficio03');
@@ -606,22 +607,36 @@ function actualizarFilaToggle(row, data) {
     const nombrePasajero = document.getElementById('oficio03Pasajero');
     const texto = form.querySelector('[data-auto-texto]');
     const valor = form.querySelector('[data-auto-valor]');
-    const info = form.querySelector('[data-auto-info]');
-    const CLAVE = 'oficio03.agente';
+    const quitar = document.getElementById('btnQuitarAgente03');
     const contenidoBoton = boton.innerHTML;
     let registroId = null;
     let marco = null;
     let urlPdf = null;
 
-    // Precarga el último agente usado (antes de que arranque el autocompletado, que lo toma como válido).
-    try {
-        const guardado = JSON.parse(localStorage.getItem(CLAVE) || 'null');
-        if (guardado && guardado.id && guardado.nombre) {
-            valor.value = guardado.id;
-            texto.value = guardado.nombre;
-            if (info && guardado.info) info.textContent = guardado.info;
-        }
-    } catch (e) { /* localStorage no disponible: se elige cada vez */ }
+    const caja = form.querySelector('[data-empleado-auto]');
+    // Antes se recordaba el último agente: se borra lo que haya quedado guardado en el navegador.
+    try { localStorage.removeItem('oficio03.agente'); } catch (e) { /* sin localStorage */ }
+
+    // Vacía el campo (y lo último elegido en el autocompletado); `auto:cambio` actualiza el botón.
+    function limpiarAgente() {
+        caja.dispatchEvent(new CustomEvent('auto:limpiar'));
+        reflejarAgente();  // por si el autocompletado aún no arrancó
+    }
+
+    // El botón dice qué se va a imprimir: con agente o sin nombre sobre la línea de firma.
+    function reflejarAgente() {
+        const conAgente = !!valor.value;
+        const etiqueta = boton.querySelector('[data-etiqueta]');
+        if (etiqueta) etiqueta.textContent = conAgente ? 'Imprimir oficio 03' : 'Imprimir sin agente';
+        quitar.hidden = !conAgente;
+    }
+    reflejarAgente();
+    form.addEventListener('auto:cambio', reflejarAgente);
+
+    quitar.addEventListener('click', function () {
+        limpiarAgente();
+        boton.focus();  // quitar el agente casi siempre es para imprimir así
+    });
 
     function urlDe(id) {
         // data-url es la ruta del registro 0 (…/canalizacion/0/): ya trae el prefijo de producción.
@@ -634,8 +649,10 @@ function actualizarFilaToggle(row, data) {
 
     function ocupado(si) {
         boton.disabled = si;
+        quitar.disabled = si;
         boton.setAttribute('aria-busy', si ? 'true' : 'false');
         boton.innerHTML = si ? '<span class="ds-btn-spinner" aria-hidden="true"></span> Preparando…' : contenidoBoton;
+        if (!si) reflejarAgente();
     }
 
     function imprimir(blob) {
@@ -687,28 +704,25 @@ function actualizarFilaToggle(row, data) {
         nombrePasajero.textContent = btn.dataset.pasajero || '';
         form.action = urlDe(registroId);
         ocupado(false);
+        limpiarAgente();  // cada impresión empieza sin agente: se elige (o no) a propósito
         modal.showModal();
-        if (!valor.value) texto.focus();
-        else boton.focus();  // con el último agente ya elegido basta con Enter
+        texto.focus();  // abre la lista de firmantes; Esc la cierra para imprimir sin agente
     });
 
     form.addEventListener('submit', function (e) {
-        if (!valor.value) {
+        // Texto escrito sin elegir de la lista: no se imprime en blanco por error.
+        if (!valor.value && texto.value.trim()) {
             e.preventDefault();
-            aviso('Elige al agente que canaliza.', 'warning');
+            aviso('Elige al agente de la lista, o borra el texto para imprimir sin nombre.', 'warning');
             texto.focus();
             return;
         }
         // Sin fetch o sin blobs: el formulario abre el PDF en otra pestaña (target=_blank).
         if (!window.fetch || !window.URL || !URL.createObjectURL) return;
         e.preventDefault();
-        try {
-            localStorage.setItem(CLAVE, JSON.stringify({
-                id: valor.value, nombre: texto.value, info: info ? info.textContent : '',
-            }));
-        } catch (err) { /* sin localStorage */ }
         ocupado(true);
-        fetch(form.action + '?empleado=' + encodeURIComponent(valor.value), {
+        const consulta = valor.value ? '?empleado=' + encodeURIComponent(valor.value) : '';
+        fetch(form.action + consulta, {
             credentials: 'same-origin',
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
         }).then(function (resp) {

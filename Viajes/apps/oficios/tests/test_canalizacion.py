@@ -150,6 +150,15 @@ class CanalizacionServicioTests(TestCase):
         self.assertNotIn('LIC.', texto)  # nombre completo, sin título
         self.assertNotIn('{{', texto)
 
+    def test_sin_agente_la_firma_sale_sin_nombre(self):
+        r = registro(self.usuario, 'BAO/SHURUI', codigo='MEX', pais='México')
+        pieza = canalizacion.pieza_canalizacion(r, None)
+        self.assertEqual(pieza.contexto['canaliza_nombre'], '')
+        texto = '\n'.join(textos(Document(io.BytesIO(render_docx([pieza])))))
+        self.assertIn(LEYENDA, texto)
+        self.assertIn('BAO/SHURUI', texto)
+        self.assertNotIn('{{', texto)
+
     def test_en_el_idioma_del_pasajero(self):
         r = registro(self.usuario, 'WANG/LI', codigo='CHN')
         variante = PlantillaOficio.objects.get(numero=3).variante('zh')
@@ -199,8 +208,20 @@ class CanalizacionVistaTests(TestCase):
         for agente in (empleado(11, 'NO', 'HABITUAL'), empleado(12, 'DE', 'BAJA', firmante_habitual=True, activo=False)):
             resp = self.client.get(self.url(agente=agente))
             self.assertEqual(resp.status_code, 400)
-        resp = self.client.get(reverse('oficios:canalizacion_sr', args=[self.registro.pk]))
-        self.assertEqual(resp.status_code, 400)
+            self.assertIn('sin agente', resp.content.decode())
+        destino = reverse('oficios:canalizacion_sr', args=[self.registro.pk])
+        self.assertEqual(self.client.get(destino + '?empleado=abc').status_code, 400)
+
+    @mock.patch('apps.oficios.views.docx_a_pdf', return_value=b'%PDF-1.4 prueba')
+    def test_sin_agente_imprime_la_firma_sin_nombre(self, docx_a_pdf):
+        destino = reverse('oficios:canalizacion_sr', args=[self.registro.pk])
+        for consulta in ('', '?empleado='):
+            resp = self.client.get(destino + consulta)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp['Content-Type'], 'application/pdf')
+            texto = textos(Document(io.BytesIO(docx_a_pdf.call_args.args[0])))
+            self.assertNotIn('CARLOS CARRILLO', '\n'.join(texto))
+            self.assertNotIn('{{canaliza_nombre}}', '\n'.join(texto))
 
     def test_registro_inexistente(self):
         resp = self.client.get(reverse('oficios:canalizacion_sr', args=[999999]) + f'?empleado={self.agente.pk}')

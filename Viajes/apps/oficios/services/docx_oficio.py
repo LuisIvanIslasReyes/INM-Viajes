@@ -18,6 +18,7 @@ texto gane ese espacio sin pasar a otra hoja (petición del usuario, 15/12/2026)
 """
 import io
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -52,6 +53,11 @@ CORTE_PIE = 0.80  # dónde se parte la hoja membretada (fracción de su alto; el
 # del 02): un poco más chica que la página y subida ~0.45 cm. Así la bandera de arriba a
 # la derecha no choca con el bloque institucional. En EMU (1 cm = 360 000).
 MEMBRETE_EMU = {'x': 47625, 'y': -161925, 'ancho': 7769860, 'alto': 9886950}
+# La hoja membretada entra a 200 dpi (1700 px de ancho en carta). Viene a 300 dpi (2550 px) y
+# así LibreOffice tardaba ~1 s más en sacar el PDF (2.7 s → 1.7 s medido, 15/12/2026); en papel
+# no se nota la diferencia. Una imagen ya más chica se usa tal cual.
+MEMBRETE_DPI = 200
+MEMBRETE_ANCHO_PX = round(MEMBRETE_EMU['ancho'] / 914400 * MEMBRETE_DPI)  # 914 400 EMU = 1 pulgada
 SANGRIA_LINEA_FIRMA_CM = 0.9  # la línea de firma mide el ancho de la columna menos esto por lado
 ESPACIO_RUBRICA_PT = 18     # hueco para la rúbrica sobre la línea
 ESPACIO_ENTRE_FIRMAS_PT = 4
@@ -209,42 +215,69 @@ def _hoja_membretada(section, pie_bajo=False):
     ruta = HojaMembretada.ruta_actual()
     if not ruta or not ruta.exists():
         return
+    estado = ruta.stat()
+    imagenes = _imagenes_membrete(str(ruta), estado.st_mtime_ns, estado.st_size, pie_bajo)
     parrafo = section.header.paragraphs[0]
-    with open(ruta, 'rb') as fh:
-        datos = fh.read()
-    if not pie_bajo:
-        _anclar_a_la_pagina(parrafo, io.BytesIO(datos), **MEMBRETE_EMU)
-        return
-    partes = _partir_hoja(datos)
-    if not partes:  # no se pudo leer como imagen: tal cual
-        _anclar_a_la_pagina(parrafo, io.BytesIO(datos), **MEMBRETE_EMU)
-        return
-    arriba, abajo, fraccion = partes
     m = MEMBRETE_EMU
+    if len(imagenes) == 1:
+        _anclar_a_la_pagina(parrafo, io.BytesIO(imagenes[0]), **m)
+        return
+    arriba, abajo, fraccion = imagenes
     alto_arriba = int(m['alto'] * fraccion)
-    _anclar_a_la_pagina(parrafo, arriba, m['x'], m['y'], m['ancho'], alto_arriba)
-    _anclar_a_la_pagina(parrafo, abajo, m['x'], m['y'] + alto_arriba + int(Cm(BAJAR_PIE_CM)),
+    _anclar_a_la_pagina(parrafo, io.BytesIO(arriba), m['x'], m['y'], m['ancho'], alto_arriba)
+    _anclar_a_la_pagina(parrafo, io.BytesIO(abajo), m['x'], m['y'] + alto_arriba + int(Cm(BAJAR_PIE_CM)),
                         m['ancho'], m['alto'] - alto_arriba)
 
 
-def _partir_hoja(datos):
-    """(PNG de arriba, PNG del pie, fracción del corte) de la hoja membretada, o None si no es imagen."""
+@lru_cache(maxsize=4)
+def _imagenes_membrete(ruta, _mtime_ns, _tamano, pie_bajo):
+    """Bytes listos para el Word: `(hoja,)` o, con `pie_bajo`, `(arriba, pie, fracción del corte)`.
+
+    Se reducen una sola vez por proceso: la caché depende de la fecha y el tamaño del archivo,
+    así que una hoja nueva (o reemplazada) se vuelve a preparar sola. Si no se puede leer como
+    imagen, va tal cual y sin partir.
+    """
     from PIL import Image, UnidentifiedImageError
 
+    with open(ruta, 'rb') as fh:
+        datos = fh.read()
     try:
         imagen = Image.open(io.BytesIO(datos))
         imagen.load()
     except (UnidentifiedImageError, OSError):
-        return None
-    ancho, alto = imagen.size
+        return (datos,)
+    formato = 'JPEG' if imagen.format == 'JPEG' else 'PNG'
+    reducida = _reducir_membrete(imagen)
+    if not pie_bajo:
+        if reducida is imagen:
+            return (datos,)  # ya era chica: el archivo original, sin recomprimir
+        return (_a_bytes(reducida, formato),)
+    ancho, alto = reducida.size
     corte = int(alto * CORTE_PIE)
-    piezas = []
-    for caja in ((0, 0, ancho, corte), (0, corte, ancho, alto)):
-        salida = io.BytesIO()
-        imagen.crop(caja).save(salida, format='PNG')
-        salida.seek(0)
-        piezas.append(salida)
-    return piezas[0], piezas[1], corte / alto
+    arriba = _a_bytes(reducida.crop((0, 0, ancho, corte)), formato)
+    abajo = _a_bytes(reducida.crop((0, corte, ancho, alto)), formato)
+    return arriba, abajo, corte / alto
+
+
+def _reducir_membrete(imagen):
+    """La imagen a MEMBRETE_DPI (misma proporción); si ya es más chica, la misma."""
+    from PIL import Image
+
+    if imagen.width <= MEMBRETE_ANCHO_PX:
+        return imagen
+    if imagen.mode not in ('RGB', 'RGBA', 'L', 'LA'):
+        imagen = imagen.convert('RGBA' if 'transparency' in imagen.info or imagen.mode == 'PA' else 'RGB')
+    alto = round(imagen.height * MEMBRETE_ANCHO_PX / imagen.width)
+    return imagen.resize((MEMBRETE_ANCHO_PX, alto), Image.LANCZOS)
+
+
+def _a_bytes(imagen, formato):
+    salida = io.BytesIO()
+    if formato == 'JPEG':
+        imagen.convert('RGB').save(salida, format='JPEG', quality=90)
+    else:
+        imagen.save(salida, format='PNG')
+    return salida.getvalue()
 
 
 def _anclar_a_la_pagina(parrafo, stream, x, y, ancho, alto):

@@ -4,6 +4,7 @@ Vistas de Oficios. Solo SuperUser y Aeropuerto (`flujo_principal_required`).
 Las reglas viven en services/expedientes.py; aquí solo hay formularios y redirecciones.
 """
 import datetime
+import re
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -281,9 +282,18 @@ def _pasos(expediente, personas):
     return pasos
 
 
-def _a_detalle(expediente_id, paso, persona_pk=None):
-    """Regresa al expediente en el paso (y la persona) donde se estaba trabajando."""
-    ancla = f'#paso-{paso}' + (f'-p{persona_pk}' if persona_pk else '')
+# «Guardar y continuar» del aviso de cambios sin guardar (static/oficios/cambios_sin_guardar.js):
+# el formulario trae ir_a con el paso al que se iba (paso-3, paso-5-p12, paso-5-pfamilia).
+_IR_A = re.compile(r'paso-[1-6](?:-p(?:\d+|familia))?')
+
+
+def _a_detalle(expediente_id, paso, persona_pk=None, ir_a=None):
+    """Regresa al expediente en el paso (y la persona) donde se estaba trabajando, o al que se pidió
+    con ir_a (solo tras guardar bien; con errores se queda en el paso)."""
+    if ir_a and _IR_A.fullmatch(ir_a):
+        ancla = f'#{ir_a}'
+    else:
+        ancla = f'#paso-{paso}' + (f'-p{persona_pk}' if persona_pk else '')
     return redirect(reverse('oficios:detalle', args=[expediente_id]) + ancla)
 
 
@@ -331,7 +341,7 @@ def guardar_firmas(request, pk):
     if form.is_valid():
         form.save()
         messages.success(request, 'Firmante y testigos guardados.')
-        return _a_detalle(pk, PASO_FIRMAS)
+        return _a_detalle(pk, PASO_FIRMAS, ir_a=request.POST.get('ir_a'))
     messages.error(request, _errores_del_form(form) or 'Revisa el firmante y los testigos.')
     return render(request, 'oficios/detalle.html', _detalle_context(expediente, firmas_form=form, paso=PASO_FIRMAS))
 
@@ -349,7 +359,7 @@ def agregar_persona(request, pk):
         servicio.proponer_datos_de_vuelo(persona, servicio.es_sr_r(expediente))
         persona.save()
         messages.success(request, f'{persona.nombre} agregado al expediente.')
-        return _a_detalle(pk, PASO_DATOS, persona.pk)
+        return _a_detalle(pk, PASO_DATOS, persona.pk, ir_a=request.POST.get('ir_a'))
     messages.error(request, 'Revisa los datos de la persona nueva.')
     return render(request, 'oficios/detalle.html',
                   _detalle_context(expediente, nueva_form=form, paso=PASO_DATOS, persona_pk='nueva'))
@@ -367,7 +377,7 @@ def editar_persona(request, pk):
         servicio.proponer_datos_de_vuelo(persona, servicio.es_sr_r(persona.expediente, persona), vuelo_anterior)
         persona.save()
         messages.success(request, f'Datos de {persona.nombre} guardados.')
-        return _a_detalle(persona.expediente_id, PASO_DATOS, persona.pk)
+        return _a_detalle(persona.expediente_id, PASO_DATOS, persona.pk, ir_a=request.POST.get('ir_a'))
     messages.error(request, f'Revisa los datos de {persona.nombre}.')
     return render(request, 'oficios/detalle.html', _detalle_context(
         persona.expediente, persona_forms={persona.pk: form}, paso=PASO_DATOS, persona_pk=persona.pk))
@@ -377,19 +387,21 @@ LIMITE_REPRESENTANTES = 20
 
 
 def _detalle_representante(representante):
-    """Lo que se ve bajo el nombre en el buscador del paso 2."""
-    return f'TIA {representante.tia} · {representante.cargo}'
+    """Lo que se ve bajo el apodo/nombre en el buscador del paso 2 (con apodo, también el nombre real)."""
+    detalle = f'TIA {representante.tia} · {representante.cargo}'
+    return f'{representante.nombre} · {detalle}' if representante.apodo else detalle
 
 
 @flujo_principal_required
 def buscar_representantes(request):
-    """Autocompletar del paso 2: representantes activos por nombre, TIA o cargo (sin texto, todos)."""
+    """Autocompletar del paso 2: representantes activos por apodo, nombre, TIA o cargo (sin texto, todos)."""
     qs = RepresentanteAerolinea.objects.filter(activo=True)
     for palabra in request.GET.get('q', '').split():
-        qs = qs.filter(Q(nombre__icontains=palabra) | Q(tia__icontains=palabra) | Q(cargo__icontains=palabra))
+        qs = qs.filter(Q(apodo__icontains=palabra) | Q(nombre__icontains=palabra)
+                       | Q(tia__icontains=palabra) | Q(cargo__icontains=palabra))
     return JsonResponse({'resultados': [
-        {'id': r.pk, 'nombre': r.nombre, 'tia': r.tia, 'cargo': r.cargo,
-         'texto': r.nombre, 'detalle': _detalle_representante(r)}
+        {'id': r.pk, 'nombre': r.nombre, 'apodo': r.apodo, 'tia': r.tia, 'cargo': r.cargo,
+         'texto': r.texto_busqueda, 'detalle': _detalle_representante(r)}
         for r in qs.order_by('nombre')[:LIMITE_REPRESENTANTES]
     ]})
 
@@ -406,7 +418,7 @@ def guardar_vuelo(request, pk):
     if form.is_valid():
         form.save()
         messages.success(request, f'Datos del vuelo de {persona.nombre} guardados.')
-        return _a_detalle(persona.expediente_id, PASO_VUELO, persona.pk)
+        return _a_detalle(persona.expediente_id, PASO_VUELO, persona.pk, ir_a=request.POST.get('ir_a'))
     messages.error(request, f'Revisa los datos del vuelo de {persona.nombre}.')
     return render(request, 'oficios/detalle.html', _detalle_context(
         persona.expediente, vuelo_forms={persona.pk: form}, paso=PASO_VUELO, persona_pk=persona.pk))
@@ -466,8 +478,8 @@ def _avisar_sin_traduccion(request, instancias):
 
 # ---------------------------------------------------------------- evidencias (09 y 05)
 
-def _volver_a_persona(persona):
-    return _a_detalle(persona.expediente_id, PASO_EVIDENCIAS, persona.pk)
+def _volver_a_persona(persona, ir_a=None):
+    return _a_detalle(persona.expediente_id, PASO_EVIDENCIAS, persona.pk, ir_a=ir_a)
 
 
 @require_POST
@@ -487,6 +499,7 @@ def evidencia_agregar(request, persona_pk, plantilla_pk):
         messages.error(request, str(e))
     else:
         messages.success(request, f'Evidencia agregada al {plantilla.clave} de {persona.nombre}.')
+        return _volver_a_persona(persona, ir_a=request.POST.get('ir_a'))
     return _volver_a_persona(persona)
 
 
@@ -896,17 +909,23 @@ def canalizacion_sr(request, registro_id):
     Lo pide el botón de Acciones de la tabla de registros (fetch → cuadro de impresión). Responde
     el PDF `inline`; sin LibreOffice, el Word. Los errores van en texto plano para el aviso.
     No guarda nada: cada clic genera el oficio con los datos del momento.
+
+    El agente es opcional: sin `empleado` la línea de firma sale sin nombre (se llena a mano).
+    Uno que no sea firmante habitual activo sí es error, para no imprimir en blanco por descuido.
     """
     registro = Registro.objects.filter(pk=registro_id).first()
     if registro is None:
         return _aviso_texto('El registro ya no existe.', 404)
     empleado_id = (request.GET.get('empleado') or '').strip()
-    empleado = (
-        Empleado.objects.filter(pk=empleado_id, activo=True, firmante_habitual=True).first()
-        if empleado_id.isdigit() else None
-    )
-    if empleado is None:
-        return _aviso_texto('Elige al agente que canaliza (solo firmantes habituales activos).', 400)
+    empleado = None
+    if empleado_id:
+        empleado = (
+            Empleado.objects.filter(pk=empleado_id, activo=True, firmante_habitual=True).first()
+            if empleado_id.isdigit() else None
+        )
+        if empleado is None:
+            return _aviso_texto('Ese agente ya no está disponible (solo firmantes habituales activos). '
+                                'Elige otro o imprime sin agente.', 400)
     try:
         docx = canalizacion.docx_canalizacion(registro, empleado)
     except canalizacion.ErrorCanalizacion as e:

@@ -39,7 +39,7 @@
         {% endif %}
 
         {% if not sec.bloqueada %}
-        <form method="post" enctype="multipart/form-data" action="{% url 'oficios:evidencia_agregar' persona.pk sec.plantilla.pk %}"
+        <form method="post" enctype="multipart/form-data" action="{% url 'oficios:evidencia_agregar' persona.pk sec.plantilla.pk %}" data-cambios
               style="display:flex; flex-direction:column; gap:var(--ds-sp-3); border-top:1px solid var(--ds-divider); padding-top:var(--ds-sp-3);">
             {% csrf_token %}
             <p style="margin:0; font-weight:600;">Agregar evidencia</p>

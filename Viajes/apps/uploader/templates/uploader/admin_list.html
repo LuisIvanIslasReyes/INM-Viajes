@@ -21,7 +21,7 @@
 {% block title %}{% if is_superuser %}Registros — Admin{% else %}Mis registros{% endif %} · INM Viajes{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/admin_list.css' %}?v=7">
+<link rel="stylesheet" href="{% static 'css/admin_list.css' %}?v=9">
 <link rel="stylesheet" href="{% static 'oficios/oficios.css' %}?v=1">
 {% endblock %}
 
@@ -301,7 +301,7 @@
     <form method="dialog" class="ds-sr-only"><button>cerrar</button></form>
 </dialog>
 
-<!-- Oficio 03 · Canalización a segunda revisión: elige al agente que canaliza (firmante habitual) -->
+<!-- Oficio 03 · Canalización a segunda revisión: agente que canaliza (firmante habitual), opcional -->
 <dialog id="modalOficio03" class="ds-modal" aria-labelledby="tituloOficio03">
     <div class="ds-modal-box">
         <header class="ds-modal-header"><h2 class="ds-h2" id="tituloOficio03" style="font-size:18px;">Oficio 03 · Canalización a segunda revisión</h2>
@@ -311,13 +311,22 @@
             <div class="ds-modal-body" style="display:flex; flex-direction:column; gap:16px;">
                 <p style="margin:0;"><span class="ds-small" style="color:var(--ds-text-muted);">Pasajero:</span> <strong id="oficio03Pasajero"></strong></p>
                 <p class="ds-small" style="margin:0; color:var(--ds-text-muted);">El nombre del agente va sobre la línea «Nombre completo y firma de la autoridad migratoria que canaliza a segunda revisión».</p>
-                {% include 'oficios/_empleado_auto.html' with campo='empleado' etiqueta='Agente que canaliza' minimo='0' %}
+                <div>
+                    {% include 'oficios/_empleado_auto.html' with campo='empleado' etiqueta='Agente que canaliza (opcional)' minimo='0' %}
+                    <div class="oficio03-sin-agente">
+                        <p class="ds-small" id="oficio03Ayuda" style="margin:0; color:var(--ds-text-muted);">Si lo dejas vacío, el oficio se imprime <strong>sin nombre</strong> sobre la línea de firma, para llenarlo a mano.</p>
+                        <button type="button" id="btnQuitarAgente03" class="ds-btn ds-btn-sm ds-btn-ghost" hidden>
+                            <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                            Quitar agente
+                        </button>
+                    </div>
+                </div>
             </div>
             <footer class="ds-modal-footer">
                 <button type="button" onclick="document.getElementById('modalOficio03').close()" class="ds-btn ds-btn-ghost">Cancelar</button>
                 <button type="submit" id="btnImprimirOficio03" class="ds-btn ds-btn-primary">
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                    Imprimir oficio 03
+                    <span data-etiqueta>Imprimir oficio 03</span>
                 </button>
             </footer>
         </form>
@@ -334,7 +343,6 @@
 
 {% block extra_js %}
 <script>window.URL_PREFIX = {{ is_production|yesno:"'/viajes',''"|safe }};</script>
-<script src="{% static 'js/admin_list.js' %}?v=5"></script>
-{# Después de admin_list.js: este toma como válido el agente que aquél precarga (el último usado). #}
-<script src="{% static 'oficios/autocompletar_empleado.js' %}?v=2"></script>
+<script src="{% static 'js/admin_list.js' %}?v=7"></script>
+<script src="{% static 'oficios/autocompletar_empleado.js' %}?v=4"></script>
 {% endblock %}

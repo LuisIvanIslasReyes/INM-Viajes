@@ -1,0 +1,13 @@
+{% comment %} Un campo de PersonaForm / VueloForm (lo usan _persona_campos.html y _vuelo_campos.html). Parámetro: campo. {% endcomment %}
+{# La aerolínea va en su propio renglón (paso 2): el nombre completo no cabe en una columna. #}
+<div class="ds-field ofi-c-{{ campo.name }}{% if campo.name == 'aerolinea' %} ofi-campo-ancho{% elif campo.name == 'numero_acta' %} ofi-campo-acta{% endif %}"{% if campo.name == 'motivo_rechazo' %} style="grid-column:1 / -1;"{% endif %}>
+    <label class="ds-label" for="{{ campo.id_for_label }}">{{ campo.label }}{% if campo.field.required %} <span class="ds-req" aria-hidden="true">*</span>{% endif %}</label>
+    {{ campo }}
+    {% if campo.name == 'numero_acta' %}{% with vista=campo.form.acta_vista %}
+    {# Vista previa en vivo (oficios/numero_acta.js): así sale en el oficio. #}
+    <p class="ds-help ofi-acta-vista{% if vista.vacio %} is-vacio{% endif %}" id="{{ campo.auto_id }}-vista" data-acta-vista aria-live="polite">
+        Así saldrá en el oficio: <span class="ofi-acta-texto">{{ vista.prefijo }}<mark data-acta-numero>{{ vista.numero }}</mark>/{{ vista.anio }}</span>
+    </p>
+    {% endwith %}{% elif campo.name == 'motivo_rechazo' %}{% include 'oficios/_motivo_fundamento.html' %}{% elif campo.help_text %}<p class="ds-help">{{ campo.help_text }}</p>{% endif %}
+    {% if campo.errors %}<p class="ds-error-text">{{ campo.errors|striptags }}</p>{% endif %}
+</div>

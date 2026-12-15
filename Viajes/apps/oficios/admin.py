@@ -71,9 +71,9 @@ class AerolineaAdmin(SoloSuperUserMixin, admin.ModelAdmin):
 
 @admin.register(RepresentanteAerolinea)
 class RepresentanteAerolineaAdmin(SoloSuperUserMixin, admin.ModelAdmin):
-    list_display = ('nombre', 'tia', 'cargo', 'activo', 'modificado_en')
+    list_display = ('nombre', 'apodo', 'tia', 'cargo', 'activo', 'modificado_en')
     list_filter = ('activo',)
-    search_fields = ('nombre', 'tia')
+    search_fields = ('nombre', 'apodo', 'tia')
 
 
 @admin.register(PlantillaOficio)

@@ -140,6 +140,13 @@ class ExpedienteVistasTests(TestCase):
                 e.expediente.refresh_from_db()
                 self.assertNotIn(comun, (e.expediente.firmante, e.expediente.testigo_1, e.expediente.testigo_2))
 
+    def test_firmas_listan_habituales_al_enfocar(self):
+        """Paso 3: firmante y testigos muestran la lista de firmantes habituales al enfocar (data-minimo="0")."""
+        e = Escenario(self.aero)
+        resp = self.client.get(reverse('oficios:detalle', args=[e.expediente.pk]))
+        self.assertContains(resp, 'data-minimo="0"', count=3)
+        self.assertContains(resp, 'placeholder="Elige de la lista o busca por nombre o número…"', count=3)
+
     def test_detalle_pasos_con_su_avance(self):
         e = Escenario(self.aero)
         url = reverse('oficios:detalle', args=[e.expediente.pk])
@@ -276,6 +283,60 @@ class ExpedienteVistasTests(TestCase):
         self.client.post(reverse('oficios:quitar_persona', args=[nueva.pk]))
         self.assertFalse(PersonaExpediente.objects.filter(pk=nueva.pk).exists())
 
+    def test_internacion_sin_motivo_de_rechazo(self):
+        """Con Internación (y sin R del vuelo) el paso 1 no pide ni muestra el motivo de rechazo; lo que
+        tuviera guardado no se toca. Con Rechazo sí sale (y es obligatorio)."""
+        e = Escenario(self.aero)
+        motivo = MotivoRechazo.objects.filter(activo=True).first() or MotivoRechazo.objects.create(texto='Prueba')
+        PersonaExpediente.objects.filter(pk=e.persona.pk).update(motivo_rechazo=motivo)
+        p = f'p{e.persona.pk}'
+        detalle = reverse('oficios:detalle', args=[e.expediente.pk])
+
+        Expediente.objects.filter(pk=e.expediente.pk).update(resultado=Expediente.Resultado.INTERNACION)
+        resp = self.client.get(detalle)
+        self.assertNotContains(resp, f'name="{p}-motivo_rechazo"')
+        self.assertNotContains(resp, 'name="nueva-motivo_rechazo"')
+        resp = self.client.post(reverse('oficios:editar_persona', args=[e.persona.pk]), {
+            f'{p}-nombre': e.persona.nombre, f'{p}-idioma': e.persona.idioma, f'{p}-sala_entrevista': '1',
+            f'{p}-motivo_rechazo': '',
+        })
+        self.assertEqual(resp.status_code, 302)
+        e.persona.refresh_from_db()
+        self.assertEqual(e.persona.motivo_rechazo, motivo)
+
+        Expediente.objects.filter(pk=e.expediente.pk).update(resultado=Expediente.Resultado.RECHAZO)
+        self.assertContains(self.client.get(detalle), f'name="{p}-motivo_rechazo"')
+
+    def test_paso_5_botones_en_el_pie(self):
+        """Paso 5 · como los pasos 1 a 3: crear borradores va en el pie (form=), uno por formulario."""
+        e = Escenario(self.aero)
+        otra = PersonaExpediente.objects.create(expediente=e.expediente, nombre='LI PRUEBA', idioma='es', orden=2)
+        html = self.client.get(reverse('oficios:detalle', args=[e.expediente.pk])).content.decode()
+        for form_id, persona in [('form-formatos-familia', 'familia'), (f'form-formatos-{e.persona.pk}', e.persona.pk),
+                                 (f'form-formatos-{otra.pk}', otra.pk)]:
+            with self.subTest(form_id=form_id):
+                self.assertIn(f'id="{form_id}"', html)
+                self.assertIn(f'form="{form_id}" class="ds-btn ds-btn-primary" data-persona="{persona}"', html)
+
+    def test_guardar_y_continuar_regresa_al_paso_pedido(self):
+        """Aviso de cambios sin guardar: «Guardar y continuar» manda ir_a; solo se acepta un paso válido
+        y solo tras guardar bien."""
+        e = Escenario(self.aero)
+        p = f'p{e.persona.pk}'
+        url = reverse('oficios:editar_persona', args=[e.persona.pk])
+        detalle = reverse('oficios:detalle', args=[e.expediente.pk])
+        base = {f'{p}-nombre': e.persona.nombre, f'{p}-idioma': e.persona.idioma, f'{p}-sala_entrevista': '1'}
+        for ir_a, ancla in [('paso-3', '#paso-3'), (f'paso-5-p{e.persona.pk}', f'#paso-5-p{e.persona.pk}'),
+                            ('paso-5-pfamilia', '#paso-5-pfamilia'), ('', f'#paso-1-p{e.persona.pk}'),
+                            ('paso-9', f'#paso-1-p{e.persona.pk}'), ('https://otro.sitio/', f'#paso-1-p{e.persona.pk}'),
+                            ('paso-3"><script>', f'#paso-1-p{e.persona.pk}')]:
+            with self.subTest(ir_a=ir_a):
+                resp = self.client.post(url, {**base, 'ir_a': ir_a})
+                self.assertRedirects(resp, detalle + ancla, fetch_redirect_response=False)
+        # Con errores no se va: se queda en el paso con lo escrito.
+        resp = self.client.post(url, {**base, f'{p}-nombre': '', 'ir_a': 'paso-3'})
+        self.assertEqual(resp.status_code, 200)
+
     def test_sala_y_numero_de_acta(self):
         """La sala es número (por omisión la 1) y el acta se arma con el consecutivo relleno a 6 dígitos."""
         e = Escenario(self.aero)
@@ -308,6 +369,9 @@ class ExpedienteVistasTests(TestCase):
         PersonaExpediente.objects.filter(pk=e.persona.pk).update(sala_entrevista='')
         resp = self.client.get(reverse('oficios:detalle', args=[e.expediente.pk]))
         self.assertContains(resp, f'name="p{e.persona.pk}-sala_entrevista" value="1"')
+        # Con personas, la captura a mano solo sale a pedido («Capturar persona a mano»).
+        self.assertNotContains(resp, 'name="nueva-sala_entrevista"')
+        resp = self.client.get(reverse('oficios:detalle', args=[e.expediente.pk]) + '?a_mano=1')
         self.assertContains(resp, 'name="nueva-sala_entrevista" value="1"')
         nueva = PersonaExpediente.objects.create(expediente=e.expediente, nombre='SIN SALA')
         self.assertEqual(nueva.sala_entrevista, '1')
@@ -419,6 +483,34 @@ class ExpedienteVistasTests(TestCase):
         contexto = servicio.contexto_para(oficio)
         self.assertEqual((contexto['vuelo_regreso'], contexto['destino'], contexto['fecha_salida'], contexto['hora_salida']),
                          ('CA0201', 'SHANGHÁI, CHINA', '18 de noviembre de 2026', '14:30'))
+
+    def test_fecha_y_hora_de_salida_sugeridas(self):
+        """Paso 2: sin fecha/hora guardadas se sugiere mañana a las 07:20 (nunca antes del arribo);
+        lo guardado manda."""
+        e = Escenario(self.aero)
+        e.expediente.resultado = Expediente.Resultado.RECHAZO
+        e.expediente.save()
+        url = reverse('oficios:detalle', args=[e.expediente.pk])
+        v = f'v{e.persona.pk}'
+        hoy = datetime.date(2026, 12, 15)
+        with mock.patch('apps.oficios.forms.timezone.localdate', return_value=hoy):
+            resp = self.client.get(url)
+            self.assertContains(resp, f'name="{v}-fecha_salida" value="2026-12-16"')
+            self.assertContains(resp, f'name="{v}-hora_salida" value="07:20"')
+            self.assertContains(resp, 'Sugerida: mañana.')
+            self.assertFalse(resp.context['pasos'][1]['listo'])  # solo sugerido: no se guarda solo
+
+            # Arribo después de mañana: se sugiere el día del arribo para que pase la validación.
+            PersonaExpediente.objects.filter(pk=e.persona.pk).update(fecha_arribo=datetime.date(2026, 12, 20))
+            self.assertContains(self.client.get(url), f'name="{v}-fecha_salida" value="2026-12-20"')
+
+            # Lo guardado no se sobrescribe con la sugerencia.
+            PersonaExpediente.objects.filter(pk=e.persona.pk).update(
+                fecha_salida=datetime.date(2026, 12, 22), hora_salida=datetime.time(14, 30))
+            resp = self.client.get(url)
+            self.assertContains(resp, f'name="{v}-fecha_salida" value="2026-12-22"')
+            self.assertContains(resp, f'name="{v}-hora_salida" value="14:30"')
+            self.assertNotContains(resp, 'Sugerida:')
 
     def test_aerolinea_del_catalogo_en_el_paso_2(self):
         """El paso 2 muestra la aerolínea del catálogo (nombre completo) y, si ahí se cambia, se actualiza
@@ -676,3 +768,27 @@ class PdfRealTests(TestCase):
         pdf = docx_a_pdf(render_docx([pieza_de(oficio)]))
         self.assertIsNotNone(pdf)
         self.assertTrue(pdf.startswith(b'%PDF'))
+
+
+class MotivoRechazoMenuTests(TestCase):
+    """El menú del motivo solo dice el supuesto: con la cita legal completa el menú nativo salía
+    más ancho que el select y en Firefox sobre Wayland se cerraba con el mismo clic que lo abría."""
+
+    def test_resumen_y_fundamento(self):
+        m = MotivoRechazo(texto='Falta de visa válida y vigente (art. 37, fr. I, inc. b), Ley de Migración; '
+                                'art. 60, fr. I, Reglamento).')
+        self.assertEqual(m.resumen, 'Falta de visa válida y vigente')
+        self.assertEqual(m.fundamento, 'art. 37, fr. I, inc. b), Ley de Migración; art. 60, fr. I, Reglamento')
+        sin = MotivoRechazo(texto='Otro supuesto')
+        self.assertEqual((sin.resumen, sin.fundamento), ('Otro supuesto', ''))
+
+    def test_opciones_cortas_con_fundamento_abajo(self):
+        from ..forms import PersonaForm
+        m = MotivoRechazo.objects.create(texto='Supuesto de prueba (art. 43, fr. IV, Ley de Migración).', orden=99)
+        form = PersonaForm(initial={'motivo_rechazo': m.pk})
+        html = str(form['motivo_rechazo'])
+        self.assertIn('>Supuesto de prueba</option>', html)
+        self.assertIn('data-fundamento="art. 43, fr. IV, Ley de Migración"', html)
+        self.assertIn('title="Supuesto de prueba (art. 43, fr. IV, Ley de Migración)."', html)
+        self.assertEqual(form.fundamento_motivo(), 'art. 43, fr. IV, Ley de Migración')
+        self.assertEqual(PersonaForm().fundamento_motivo(), '')

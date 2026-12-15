@@ -138,6 +138,29 @@ class MotivoRechazo(models.Model):
     def __str__(self):
         return self.texto
 
+    def _corte(self):
+        """Dónde empieza el fundamento: «Falta de visa válida y vigente (art. 37, …)»."""
+        return self.texto.find(' (')
+
+    @property
+    def resumen(self):
+        """El supuesto sin su fundamento legal: lo que se lee en el menú del paso 1."""
+        corte = self._corte()
+        return self.texto[:corte].strip() if corte > 0 else self.texto
+
+    @property
+    def fundamento(self):
+        """Los artículos que lo sustentan, sin paréntesis ni punto final ('' si no trae)."""
+        corte = self._corte()
+        if corte <= 0:
+            return ''
+        resto = self.texto[corte + 2:].strip()
+        if resto.endswith('.'):
+            resto = resto[:-1]
+        if resto.endswith(')'):
+            resto = resto[:-1]
+        return resto.strip()
+
 
 TIA_POR_OMISION = '2615987'
 CARGO_REPRESENTANTE_POR_OMISION = 'REPRESENTANTE LEGAL'
@@ -176,9 +199,16 @@ class RepresentanteAerolinea(models.Model):
 
     Solo se borra el que nadie tiene asignado (capturado por error); si alguien deja
     de venir se marca inactivo, para que los oficios que ya lo usen conserven el dato.
+
+    El apodo es como lo identifican en el aeropuerto: solo se usa en pantalla (listado y
+    buscador del paso 2); en los oficios siempre se imprime el nombre real.
     """
 
     nombre = models.CharField(max_length=150)
+    apodo = models.CharField(
+        max_length=60, blank=True,
+        help_text='Como lo identifican (solo para buscarlo). En los oficios se imprime el nombre real.',
+    )
     tia = models.CharField(
         'TIA', max_length=20, default=TIA_POR_OMISION,
         help_text='Número de la Tarjeta de Identificación Aeroportuaria.',
@@ -193,11 +223,18 @@ class RepresentanteAerolinea(models.Model):
         ordering = ['-activo', 'nombre']
 
     def __str__(self):
-        return f'{self.nombre} — {self.cargo}'
+        apodo = f' ({self.apodo})' if self.apodo else ''
+        return f'{self.nombre}{apodo} — {self.cargo}'
+
+    @property
+    def texto_busqueda(self):
+        """Lo que se ve en el buscador del paso 2: el apodo si tiene, si no el nombre."""
+        return self.apodo or self.nombre
 
     def save(self, *args, **kwargs):
         # Como se imprime en el oficio: mayúsculas y sin espacios de más.
         self.nombre = ' '.join(self.nombre.split()).upper()
+        self.apodo = ' '.join(self.apodo.split())
         self.cargo = ' '.join(self.cargo.split()).upper()
         self.tia = self.tia.strip()
         super().save(*args, **kwargs)
