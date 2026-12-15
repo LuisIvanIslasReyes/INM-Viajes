@@ -1,7 +1,7 @@
 /* Expediente por pasos (oficios/detalle.html).
    · Muestra un solo panel [data-paso-panel] a la vez y, dentro, solo los bloques de la
-     persona elegida [data-persona] (o "familia" en el paso 4, Formatos).
-   · El estado va en la URL: #paso-4-p12 · #paso-4-pfamilia · #persona-12 (solo persona).
+     persona elegida [data-persona] (o "familia" en el paso 5, Formatos).
+   · El estado va en la URL: #paso-5-p12 · #paso-5-pfamilia · #persona-12 (solo persona).
      Al guardar, el servidor redirige a ese mismo #paso; "Atrás" del navegador regresa al paso anterior.
    · El área de trabajo toma el alto de la ventana: los carriles quedan fijos y solo el
      cuerpo del paso hace scroll si lo necesita.

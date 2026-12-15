@@ -193,7 +193,7 @@ class PaqueteVistasTests(MediaTemporalMixin, TestCase):
     def test_detalle_preselecciona_por_resultado_y_crea_para_la_familia(self):
         resp = self.client.get(reverse('oficios:detalle', args=[self.e.expediente.pk]))
         marcados = {p.numero for p, sugerido in resp.context['plantillas_familia'] if sugerido}
-        self.assertEqual(marcados, {2, 3, 4, 5, 7, 8, 9, 11, 13, 14})  # lo que lleva un rechazo
+        self.assertEqual(marcados, {2, 5, 7, 8, 9, 11, 13, 14})  # lo que lleva un rechazo (sin 03 ni 04)
         self.assertNotContains(resp, 'data-imprimir-pdf')  # todavía no hay oficios
         self.client.post(reverse('oficios:crear_borradores_familia', args=[self.e.expediente.pk]),
                          {'plantillas': [self.e.p02.pk, self.e.p11.pk]})
@@ -209,7 +209,7 @@ class PaqueteVistasTests(MediaTemporalMixin, TestCase):
 
         # Se eligen en el paso 5 del expediente: el GET del paquete ya no tiene pantalla propia.
         detalle = reverse('oficios:detalle', args=[self.e.expediente.pk])
-        self.assertRedirects(self.client.get(self.url), detalle + '#paso-5', fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(self.url), detalle + '#paso-6', fetch_redirect_response=False)
         resp = self.client.get(detalle)
         self.assertContains(resp, 'name="oficios" value="%d"' % o02.pk)
         self.assertContains(resp, '02. Constancia de uso de traductor electrónico')
@@ -230,7 +230,7 @@ class PaqueteVistasTests(MediaTemporalMixin, TestCase):
 
         # El 11 sin motivo solo es un aviso (sale en blanco): se imprime igual.
         resp = self.client.post(self.url, {'oficios': [o02.pk, o11.pk, ajeno.pk], 'accion': 'imprimir'})
-        self.assertRedirects(resp, detalle + '#paso-5', fetch_redirect_response=False)  # regresa al paso 5
+        self.assertRedirects(resp, detalle + '#paso-6', fetch_redirect_response=False)  # regresa al paso 6
         resp = self.client.get(detalle)
         self.assertContains(resp, '2 oficio(s) marcados como impresos.')
         self.assertEqual(set(OficioInstancia.objects.filter(estado='IMPRESO').values_list('pk', flat=True)),

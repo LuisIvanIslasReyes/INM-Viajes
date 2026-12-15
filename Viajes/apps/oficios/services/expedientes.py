@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from apps.uploader.utils.parsers import obtener_nacionalidad
 
-from ..catalogos import aerolinea_de_vuelo, origen_de_aeropuerto
+from ..catalogos import aerolinea_de_vuelo, origen_de_aeropuerto, vuelo_de_regreso
 from ..gentilicios import gentilicio
 from ..models import (
     Expediente,
@@ -79,11 +79,31 @@ def datos_desde_registro(registro):
         'documento': registro.numero_documento or '',
         'sexo': SEXO_POR_GENERO.get((registro.genero or '').strip().upper(), ''),
         'vuelo': registro.vuelo_numero or '',
+        # Solo SR + R regresa en avión; a los demás no se les pone.
+        'vuelo_regreso': vuelo_de_regreso(registro.vuelo_numero) if registro.rechazado else '',
         'fecha_arribo': timezone.localdate(registro.vuelo_fecha) if registro.vuelo_fecha else None,
         'origen': origen_de_aeropuerto(registro.aeropuerto_salida),
         'aerolinea': aerolinea_de_vuelo(registro.vuelo_numero),
         'idioma': idioma_sugerido(codigo),
     }
+
+
+def es_sr_r(expediente, persona=None):
+    """SR + R: el expediente es de rechazo o el pasajero viene marcado con R en el vuelo.
+    Con R el motivo de rechazo es obligatorio y se captura el vuelo de regreso."""
+    if expediente.resultado == Expediente.Resultado.RECHAZO:
+        return True
+    return bool(persona is not None and persona.registro_id and persona.registro.rechazado)
+
+
+def proponer_datos_de_vuelo(persona, sr_r, vuelo_anterior=''):
+    """Aerolínea (por el prefijo) y, con SR + R, vuelo de regreso (el siguiente) a partir del vuelo
+    de arribo. Solo se cambian si están vacíos o si siguen siendo lo propuesto para vuelo_anterior:
+    lo escrito a mano en el paso 2 no se pisa. No guarda."""
+    if persona.aerolinea in ('', aerolinea_de_vuelo(vuelo_anterior)):
+        persona.aerolinea = aerolinea_de_vuelo(persona.vuelo)
+    if sr_r and persona.vuelo_regreso in ('', vuelo_de_regreso(vuelo_anterior)):
+        persona.vuelo_regreso = vuelo_de_regreso(persona.vuelo)
 
 
 def resultado_sugerido(registros):
@@ -332,7 +352,7 @@ def reabrir(instancia, usuario, motivo):
 # AI000278 y rechazo AR000316). Solo preselecciona casillas: el usuario elige.
 FORMATOS_SUGERIDOS = {
     Expediente.Resultado.INTERNACION: {2, 3, 4, 7, 8, 9},
-    Expediente.Resultado.RECHAZO: {2, 3, 4, 5, 7, 8, 9, 11, 13, 14},
+    Expediente.Resultado.RECHAZO: {2, 5, 7, 8, 9, 11, 13, 14},  # sin 03 ni 04 (petición del usuario, 14/12/2026)
     Expediente.Resultado.PENDIENTE: {2, 3, 4, 7, 8, 9},
 }
 

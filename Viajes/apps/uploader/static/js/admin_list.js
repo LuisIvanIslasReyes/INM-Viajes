@@ -329,7 +329,8 @@ function abrirModalMenor() {
     modal.showModal();
 }
 
-// Router de modal desde botón Acciones:
+// Router de modal del antiguo botón Acciones (hoy sin botón: Acciones imprime el oficio 03).
+// Se conserva por si el comentario o la foto de rechazo vuelven a usarse:
 //   rechazado=true  -> modal foto+comentario
 //   en otro caso    -> modal de comentario simple
 function openAccionesModal(registroId, comentario, rechazado) {
@@ -353,16 +354,9 @@ function abrirModalFoto(registroId) {
     // Limpiar preview anterior
     limpiarFotoRechazo();
     
-    // Obtener el comentario actual del registro desde la fila de la tabla
+    // El comentario actual va en data-comentario de la fila (la columna Comentario ya no se muestra)
     const filaRegistro = document.getElementById(`registro-${registroId}`);
-    if (filaRegistro) {
-        // Buscar el td que contiene el comentario (4ta columna sticky)
-        const comentarioTd = filaRegistro.querySelector('td:nth-child(4) div');
-        const comentarioActual = comentarioTd ? comentarioTd.getAttribute('title') : '';
-        comentarioTextarea.value = comentarioActual || '';
-    } else {
-        comentarioTextarea.value = '';
-    }
+    comentarioTextarea.value = (filaRegistro && filaRegistro.dataset.comentario) || '';
     
     // Mostrar modal
     modal.showModal();
@@ -582,7 +576,166 @@ function actualizarFilaToggle(row, data) {
             btn.setAttribute('data-ds-tip', 'Requiere SR activo');
         }
     });
+
+    // El oficio 03 (Acciones) también: se imprime solo con SR.
+    const oficio03 = row.querySelector('.js-oficio03');
+    if (oficio03) {
+        const pasajero = oficio03.dataset.pasajero || '';
+        oficio03.disabled = !data.segunda_revision;
+        oficio03.classList.toggle('ds-btn-primary', !!data.segunda_revision);
+        oficio03.classList.toggle('ds-btn-secondary', !data.segunda_revision);
+        oficio03.setAttribute('data-ds-tip', data.segunda_revision ? 'Imprimir oficio 03' : 'Requiere SR activo');
+        oficio03.setAttribute('aria-label', 'Imprimir oficio 03 de ' + pasajero +
+            (data.segunda_revision ? '' : ' — requiere Segunda Revisión'));
+    }
 }
+
+// =====================================================================
+// Oficio 03 · Canalización a segunda revisión (botón de Acciones, solo con SR)
+//   Clic → modal para elegir al agente que canaliza (firmantes habituales,
+//   oficios/autocompletar_empleado.js) → el servidor arma el PDF y se abre
+//   directo el cuadro de impresión desde un <iframe> oculto (mismo truco que
+//   oficios/imprimir_pdf.js). El último agente elegido queda guardado en el
+//   navegador para no buscarlo en cada pasajero.
+// =====================================================================
+(function () {
+    const modal = document.getElementById('modalOficio03');
+    const form = document.getElementById('formOficio03');
+    if (!modal || !form) return;
+    const boton = document.getElementById('btnImprimirOficio03');
+    const nombrePasajero = document.getElementById('oficio03Pasajero');
+    const texto = form.querySelector('[data-auto-texto]');
+    const valor = form.querySelector('[data-auto-valor]');
+    const info = form.querySelector('[data-auto-info]');
+    const CLAVE = 'oficio03.agente';
+    const contenidoBoton = boton.innerHTML;
+    let registroId = null;
+    let marco = null;
+    let urlPdf = null;
+
+    // Precarga el último agente usado (antes de que arranque el autocompletado, que lo toma como válido).
+    try {
+        const guardado = JSON.parse(localStorage.getItem(CLAVE) || 'null');
+        if (guardado && guardado.id && guardado.nombre) {
+            valor.value = guardado.id;
+            texto.value = guardado.nombre;
+            if (info && guardado.info) info.textContent = guardado.info;
+        }
+    } catch (e) { /* localStorage no disponible: se elige cada vez */ }
+
+    function urlDe(id) {
+        // data-url es la ruta del registro 0 (…/canalizacion/0/): ya trae el prefijo de producción.
+        return form.dataset.url.replace(/\/0\/$/, '/' + id + '/');
+    }
+
+    function aviso(mensaje, tipo) {
+        window.dsToast(mensaje, tipo || 'danger', { duration: 6000 });
+    }
+
+    function ocupado(si) {
+        boton.disabled = si;
+        boton.setAttribute('aria-busy', si ? 'true' : 'false');
+        boton.innerHTML = si ? '<span class="ds-btn-spinner" aria-hidden="true"></span> Preparando…' : contenidoBoton;
+    }
+
+    function imprimir(blob) {
+        if (marco) marco.remove();
+        if (urlPdf) URL.revokeObjectURL(urlPdf);
+        urlPdf = URL.createObjectURL(blob);
+        marco = document.createElement('iframe');
+        marco.title = 'Oficio 03 para imprimir';
+        marco.tabIndex = -1;
+        marco.setAttribute('aria-hidden', 'true');
+        // Fuera de pantalla pero con tamaño real: con display:none o 0×0 Chrome no carga el visor de PDF.
+        marco.style.cssText = 'position:fixed; left:-10000px; top:0; width:800px; height:600px; border:0; opacity:0; pointer-events:none;';
+        marco.addEventListener('load', function () {
+            ocupado(false);
+            modal.close();
+            try {
+                marco.contentWindow.focus();
+                marco.contentWindow.print();
+            } catch (e) {
+                // Último recurso si el navegador no deja imprimir desde el iframe.
+                if (!window.open(urlPdf, '_blank')) aviso('El navegador no dejó abrir la impresión. Intenta de nuevo.');
+            }
+        }, { once: true });
+        marco.src = urlPdf;
+        document.body.appendChild(marco);
+    }
+
+    function descargar(blob, nombre) {
+        const enlace = document.createElement('a');
+        enlace.href = URL.createObjectURL(blob);
+        enlace.download = nombre;
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(enlace.href), 10000);
+    }
+
+    // La lista de resultados va dentro de la modal: si se cerrara al perder el foco el campo,
+    // los botones del pie se moverían justo durante el clic. Así el clic no quita el foco.
+    modal.querySelectorAll('.ds-modal-footer button').forEach(function (b) {
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    });
+
+    // Delegado: los botones viven en las filas de la tabla.
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('.js-oficio03');
+        if (!btn || btn.disabled) return;
+        registroId = btn.dataset.registro;
+        nombrePasajero.textContent = btn.dataset.pasajero || '';
+        form.action = urlDe(registroId);
+        ocupado(false);
+        modal.showModal();
+        if (!valor.value) texto.focus();
+        else boton.focus();  // con el último agente ya elegido basta con Enter
+    });
+
+    form.addEventListener('submit', function (e) {
+        if (!valor.value) {
+            e.preventDefault();
+            aviso('Elige al agente que canaliza.', 'warning');
+            texto.focus();
+            return;
+        }
+        // Sin fetch o sin blobs: el formulario abre el PDF en otra pestaña (target=_blank).
+        if (!window.fetch || !window.URL || !URL.createObjectURL) return;
+        e.preventDefault();
+        try {
+            localStorage.setItem(CLAVE, JSON.stringify({
+                id: valor.value, nombre: texto.value, info: info ? info.textContent : '',
+            }));
+        } catch (err) { /* sin localStorage */ }
+        ocupado(true);
+        fetch(form.action + '?empleado=' + encodeURIComponent(valor.value), {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        }).then(function (resp) {
+            const tipo = resp.headers.get('Content-Type') || '';
+            if (resp.ok && tipo.indexOf('application/pdf') === 0) return resp.blob().then(imprimir);
+            if (resp.ok && tipo.indexOf('wordprocessingml') !== -1) {
+                // Sin LibreOffice en el servidor: llega el Word para imprimirlo desde ahí.
+                return resp.blob().then(function (blob) {
+                    ocupado(false);
+                    modal.close();
+                    descargar(blob, 'oficio_03.docx');
+                    aviso('No se pudo generar el PDF: se descargó el Word para imprimirlo.', 'warning');
+                });
+            }
+            // La vista manda texto plano con el motivo; cualquier otra cosa (p. ej. sesión vencida) es genérica.
+            const motivo = tipo.indexOf('text/plain') === 0 ? resp.text() : Promise.resolve('');
+            return motivo.then(function (t) {
+                const error = new Error(t);
+                error.delServidor = true;
+                throw error;
+            });
+        }).catch(function (err) {
+            ocupado(false);
+            aviso((err && err.delServidor && err.message) || 'No se pudo preparar la impresión. Intenta de nuevo.');
+        });
+    });
+})();
 
 // Feedback breve de toggles → toast del design system (window.dsToast, definido en base_ds.html)
 function mostrarToastRapido(mensaje, tipo = 'success') {

@@ -15,8 +15,10 @@
         {% if campo.errors %}<p class="ds-error-text">{{ campo.errors|striptags }}</p>{% endif %}
     </div>
     {% endwith %}{% endif %}
-    {% for campo in form %}{% if not pide_motivo or campo.name != 'motivo_rechazo' %}
-    <div class="ds-field"{% if campo.name == 'motivo_rechazo' %} style="grid-column:1 / -1;"{% endif %}>
+    {# Los ocultos (el representante del paso 2) los pinta su propio buscador. #}
+    {% for campo in form.visible_fields %}{% if not pide_motivo or campo.name != 'motivo_rechazo' %}
+    {# La aerolínea (paso 2) va en su propio renglón: el nombre completo no cabe en una columna. #}
+    <div class="ds-field{% if campo.name == 'aerolinea' %} ofi-campo-ancho{% endif %}"{% if campo.name == 'motivo_rechazo' %} style="grid-column:1 / -1;"{% endif %}>
         <label class="ds-label" for="{{ campo.id_for_label }}">{{ campo.label }}{% if campo.field.required %} <span class="ds-req" aria-hidden="true">*</span>{% endif %}</label>
         {{ campo }}
         {% if campo.name == 'numero_acta' %}{% with vista=form.acta_vista %}

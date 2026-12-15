@@ -11,6 +11,10 @@ renderizador, para que el Word y el PDF no puedan diferir.
 Medidas tomadas de los Word oficiales de la USB: carta, cuerpo a 10 pt, márgenes
 laterales de 1.59 cm. El superior (3.4 cm) y el inferior (4 cm) dejan libres la bandera y el
 arte del pie de la hoja membretada ("2026 Margarita Maza").
+
+Con `pie_bajo` (plantilla, ej. el 03) la hoja membretada se parte en dos: la parte de arriba
+queda igual y el pie baja `BAJAR_PIE_CM`; el margen inferior se reduce en lo mismo, para que el
+texto gane ese espacio sin pasar a otra hoja (petición del usuario, 15/12/2026).
 """
 import io
 from dataclasses import dataclass, field
@@ -22,6 +26,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Emu, Pt
+from docx.text.paragraph import Paragraph
 
 from ..models import HojaMembretada, PlantillaOficio
 from . import evidencias
@@ -38,6 +43,11 @@ CUERPO_PT = 10
 INTERLINEADO = 1.0   # sencillo, como los Word oficiales (Noto Sans a 10 pt ≈ 13.6 pt por renglón)
 PAGINA_CM = (21.59, 27.94)
 MARGENES_CM = {'top': 3.4, 'bottom': 4.0, 'left': 1.59, 'right': 1.59}
+# Pie bajo: el arte del pie baja esto (queda a ~0.75 cm de la orilla de la hoja) y el texto
+# llega hasta MARGEN_INFERIOR_PIE_BAJO_CM.
+BAJAR_PIE_CM = 1.6  # con esto el 03 cabe en una hoja aun en ruso (su traducción más larga)
+MARGEN_INFERIOR_PIE_BAJO_CM = MARGENES_CM['bottom'] - BAJAR_PIE_CM
+CORTE_PIE = 0.80  # dónde se parte la hoja membretada (fracción de su alto; el centro es blanco)
 # Posición y tamaño de la hoja membretada tal como la ancla el Word oficial (header2.xml
 # del 02): un poco más chica que la página y subida ~0.45 cm. Así la bandera de arriba a
 # la derecha no choca con el bloque institucional. En EMU (1 cm = 360 000).
@@ -64,6 +74,7 @@ class Pieza:
     leyenda_persona: str = ''  # bajo la firma de la persona (traducciones): 'NOMBRE Y FIRMA / 姓名和签名'
     tipo_evidencias: str = ''  # '' | VERIFICACION | FOTO (services/evidencias.py)
     evidencias: list = field(default_factory=list)
+    pie_bajo: bool = False     # el pie de la hoja membretada más abajo (más espacio para el texto)
 
 
 def formato_de(plantilla, variante=None):
@@ -74,6 +85,7 @@ def formato_de(plantilla, variante=None):
         'lleva_fecha': plantilla.lleva_fecha,
         'tamano_letra_pt': float(plantilla.tamano_letra_pt),
         'leyenda_persona': variante.leyenda_firma_persona if variante else '',
+        'pie_bajo': plantilla.pie_bajo,
     }
 
 
@@ -106,6 +118,7 @@ def pieza_de(instancia, contexto=None):
         leyenda_persona=formato.get('leyenda_persona', ''),
         tipo_evidencias=formato.get('tipo_evidencias', ''),
         evidencias=formato.get('evidencias', []),
+        pie_bajo=formato.get('pie_bajo', False),
     )
 
 
@@ -113,11 +126,16 @@ def render_docx(piezas):
     """Bytes del .docx con una sección (página nueva) por pieza."""
     document = Document()
     _estilo_base(document)
+    pie_anterior = None
     for i, pieza in enumerate(piezas):
         section = document.sections[0] if i == 0 else document.add_section(WD_SECTION.NEW_PAGE)
-        _geometria(section)
-        if i == 0:
-            _hoja_membretada(section)  # las secciones siguientes heredan el encabezado
+        _geometria(section, pieza.pie_bajo)
+        if pieza.pie_bajo != pie_anterior:
+            # Las secciones siguientes heredan el encabezado; solo cuando cambia el pie lleva el suyo.
+            if i:
+                section.header.is_linked_to_previous = False
+            _hoja_membretada(section, pieza.pie_bajo)
+            pie_anterior = pieza.pie_bajo
         ancho_util = section.page_width - section.left_margin - section.right_margin
         # python-docx inserta cada párrafo ANTES del <w:sectPr> final del cuerpo: lo de este
         # oficio empieza en la posición que hoy ocupa ese sectPr.
@@ -126,13 +144,17 @@ def render_docx(piezas):
         _titulo(document, pieza.titulo)
         if pieza.lleva_fecha:
             _fecha(document, pieza.contexto)
-        EscritorHTML(
+        inicio_cuerpo = len(document.element.body) - 1
+        escritor = EscritorHTML(
             document, ancho_util, tamano_pt=pieza.tamano_pt,
             al_nueva_hoja=lambda c=pieza.contexto: _encabezado_institucional(document, c, nueva_hoja=True),
             al_evidencias=lambda p=pieza, a=ancho_util: evidencias.dibujar(
                 document, p.evidencias, p.tipo_evidencias, a),
-        ).escribir(pieza.cuerpo_html)
-        _firmas(document, pieza, ancho_util)
+        )
+        escritor.escribir(pieza.cuerpo_html)
+        cuerpo = document.element.body[inicio_cuerpo:-1]  # sin el <w:sectPr> final
+        if _firmas(document, pieza, ancho_util):
+            _cierre_junto_a_las_firmas(cuerpo, escritor.separadores)
         _aplicar_tamano(document.element.body[inicio:], pieza.tamano_pt)
 
     buffer = io.BytesIO()
@@ -173,22 +195,56 @@ def _estilo_base(document):
     formato.line_spacing = INTERLINEADO
 
 
-def _geometria(section):
+def _geometria(section, pie_bajo=False):
     section.page_width, section.page_height = Cm(PAGINA_CM[0]), Cm(PAGINA_CM[1])
     section.top_margin = Cm(MARGENES_CM['top'])
-    section.bottom_margin = Cm(MARGENES_CM['bottom'])
+    section.bottom_margin = Cm(MARGEN_INFERIOR_PIE_BAJO_CM if pie_bajo else MARGENES_CM['bottom'])
     section.left_margin = Cm(MARGENES_CM['left'])
     section.right_margin = Cm(MARGENES_CM['right'])
     section.header_distance = Cm(0.5)
     section.footer_distance = Cm(0.5)
 
 
-def _hoja_membretada(section):
+def _hoja_membretada(section, pie_bajo=False):
     ruta = HojaMembretada.ruta_actual()
     if not ruta or not ruta.exists():
         return
+    parrafo = section.header.paragraphs[0]
     with open(ruta, 'rb') as fh:
-        _anclar_a_la_pagina(section.header.paragraphs[0], io.BytesIO(fh.read()), **MEMBRETE_EMU)
+        datos = fh.read()
+    if not pie_bajo:
+        _anclar_a_la_pagina(parrafo, io.BytesIO(datos), **MEMBRETE_EMU)
+        return
+    partes = _partir_hoja(datos)
+    if not partes:  # no se pudo leer como imagen: tal cual
+        _anclar_a_la_pagina(parrafo, io.BytesIO(datos), **MEMBRETE_EMU)
+        return
+    arriba, abajo, fraccion = partes
+    m = MEMBRETE_EMU
+    alto_arriba = int(m['alto'] * fraccion)
+    _anclar_a_la_pagina(parrafo, arriba, m['x'], m['y'], m['ancho'], alto_arriba)
+    _anclar_a_la_pagina(parrafo, abajo, m['x'], m['y'] + alto_arriba + int(Cm(BAJAR_PIE_CM)),
+                        m['ancho'], m['alto'] - alto_arriba)
+
+
+def _partir_hoja(datos):
+    """(PNG de arriba, PNG del pie, fracción del corte) de la hoja membretada, o None si no es imagen."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        imagen = Image.open(io.BytesIO(datos))
+        imagen.load()
+    except (UnidentifiedImageError, OSError):
+        return None
+    ancho, alto = imagen.size
+    corte = int(alto * CORTE_PIE)
+    piezas = []
+    for caja in ((0, 0, ancho, corte), (0, corte, ancho, alto)):
+        salida = io.BytesIO()
+        imagen.crop(caja).save(salida, format='PNG')
+        salida.seek(0)
+        piezas.append(salida)
+    return piezas[0], piezas[1], corte / alto
 
 
 def _anclar_a_la_pagina(parrafo, stream, x, y, ancho, alto):
@@ -295,7 +351,7 @@ def _firmas(document, pieza, ancho_util):
             ('LA AUTORIDAD MIGRATORIA', c.get('firmante_nombre', ''), c.get('firmante_cargo', '')),
         ]]
     else:
-        return
+        return None
 
     # Sin párrafo vacío antes de la tabla (ocupa un renglón entero): el aire va en la primera fila.
     tabla = document.add_table(rows=len(celdas), cols=2)
@@ -311,7 +367,36 @@ def _firmas(document, pieza, ancho_util):
             celdas_fila = [fila.cells[0].merge(fila.cells[1])]
         for celda, datos in zip(celdas_fila, datos_fila):
             _celda_firma(celda, *datos, antes=ESPACIO_ANTES_FIRMAS_PT if i == 0 else 0)
+        if i < len(celdas) - 1:
+            # Y la tabla tampoco: cada fila va en la misma hoja que la siguiente.
+            for celda in celdas_fila:
+                for parrafo in celda.paragraphs:
+                    parrafo.paragraph_format.keep_with_next = True
+    return tabla
 
+
+def _cierre_junto_a_las_firmas(cuerpo, separadores):
+    """El último párrafo del cuerpo (y el separador que lo antecede, ej. CÚMPLASE) va en la hoja de las firmas.
+
+    Legalmente una hoja no puede llevar solo firmas: si la tabla no cabe, Word y LibreOffice
+    pasan a la hoja siguiente el cierre completo ("CÚMPLASE" + "Así lo acuerda y firma…")
+    en lugar de dejar las firmas solas. Los renglones vacíos del final se arrastran también.
+    """
+    cola = []
+    for elemento in reversed(cuerpo):
+        if elemento.tag != qn('w:p'):
+            return  # una tabla o recuadro al final: no se toca
+        cola.append(elemento)
+        if ''.join(elemento.itertext()).strip():
+            break  # el último párrafo con texto
+    else:
+        return  # el cuerpo no tiene texto
+    anterior = cola[-1].getprevious()
+    if anterior is not None and anterior in separadores:
+        cola.append(anterior)
+    for elemento in cola:
+        formato = Paragraph(elemento, None).paragraph_format
+        formato.keep_with_next = formato.keep_together = True
 
 def _celda_firma(celda, rol, nombre, cargo, linea_angosta=True, antes=0):
     """Rol, hueco para la rúbrica, línea de firma, nombre y cargo.

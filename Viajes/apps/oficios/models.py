@@ -52,7 +52,9 @@ class DatosOficina(models.Model):
     """Datos fijos de la oficina que imprimen todos los oficios. Se usa la primera fila."""
 
     entidad = models.CharField(max_length=100, default='BAJA CALIFORNIA')
-    aeropuerto = models.CharField(max_length=150, default='AEROPUERTO INTERNACIONAL DE TIJUANA')
+    aeropuerto = models.CharField(
+        max_length=150, default='AEROPUERTO INTERNACIONAL DE TIJUANA "GENERAL ABELARDO L. RODRIGUEZ"',
+    )
     terminal = models.CharField(max_length=100, blank=True, default='SALA INTERNACIONAL')
     ciudad_encabezado = models.CharField(
         max_length=100, default='Tijuana, Baja California',
@@ -137,6 +139,70 @@ class MotivoRechazo(models.Model):
         return self.texto
 
 
+TIA_POR_OMISION = '2615987'
+CARGO_REPRESENTANTE_POR_OMISION = 'REPRESENTANTE LEGAL'
+DESTINO_POR_OMISION = 'PEKIN REPÚBLICA POPULAR DE CHINA'  # petición del usuario (14/12/2026)
+
+
+class Aerolinea(models.Model):
+    """
+    Aerolínea que se propone en el paso 2 por la clave del vuelo de arribo (HU7925 → HU).
+    No tiene pantalla propia: el paso 2 muestra este nombre y, si ahí se cambia, se actualiza aquí
+    (petición del usuario, 14/12/2026). Lo ya guardado en otras personas no cambia.
+    """
+
+    prefijo = models.CharField('clave del vuelo', max_length=2, unique=True, help_text='Ej. HU (de HU7925).')
+    nombre = models.CharField(max_length=150)
+    modificado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Aerolínea'
+        verbose_name_plural = 'Aerolíneas'
+        ordering = ['prefijo']
+
+    def __str__(self):
+        return f'{self.prefijo} · {self.nombre}'
+
+    def save(self, *args, **kwargs):
+        self.prefijo = self.prefijo.strip().upper()
+        self.nombre = ' '.join(self.nombre.split()).upper()
+        super().save(*args, **kwargs)
+
+
+class RepresentanteAerolinea(models.Model):
+    """
+    Personas de la aerolínea en el aeropuerto que firman ciertos oficios (catálogo
+    chico, 5-6 personas). Se capturan en Oficios → Representantes.
+
+    Solo se borra el que nadie tiene asignado (capturado por error); si alguien deja
+    de venir se marca inactivo, para que los oficios que ya lo usen conserven el dato.
+    """
+
+    nombre = models.CharField(max_length=150)
+    tia = models.CharField(
+        'TIA', max_length=20, default=TIA_POR_OMISION,
+        help_text='Número de la Tarjeta de Identificación Aeroportuaria.',
+    )
+    cargo = models.CharField(max_length=100, default=CARGO_REPRESENTANTE_POR_OMISION)
+    activo = models.BooleanField(default=True)
+    modificado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Representante de la aerolínea'
+        verbose_name_plural = 'Representantes de la aerolínea'
+        ordering = ['-activo', 'nombre']
+
+    def __str__(self):
+        return f'{self.nombre} — {self.cargo}'
+
+    def save(self, *args, **kwargs):
+        # Como se imprime en el oficio: mayúsculas y sin espacios de más.
+        self.nombre = ' '.join(self.nombre.split()).upper()
+        self.cargo = ' '.join(self.cargo.split()).upper()
+        self.tia = self.tia.strip()
+        super().save(*args, **kwargs)
+
+
 class PlantillaOficio(models.Model):
     """Un formato (02–14): texto base editable con {{variables}} y su bloque de firmas."""
 
@@ -167,6 +233,10 @@ class PlantillaOficio(models.Model):
         'tamaño de letra (pt)', max_digits=3, decimal_places=1, default=Decimal('10'),
         validators=[MinValueValidator(Decimal('8')), MaxValueValidator(Decimal('12'))],
         help_text='El del Word oficial (9 a 10 pt). Más chico si el oficio no cabe en sus hojas.',
+    )
+    pie_bajo = models.BooleanField(
+        'pie de página más abajo', default=False,
+        help_text='Baja el pie de la hoja membretada y aprovecha ese espacio para el texto (ej. el 03).',
     )
     activo = models.BooleanField(default=True)
     modificado_en = models.DateTimeField(auto_now=True)
@@ -330,9 +400,22 @@ class PersonaExpediente(models.Model):
     documento = models.CharField('pasaporte o documento', max_length=100, blank=True, default='')
     sexo = models.CharField(max_length=1, choices=Sexo.choices, blank=True, default='')
     vuelo = models.CharField(max_length=50, blank=True, default='')
+    vuelo_regreso = models.CharField(
+        'Vuelo de regreso', max_length=50, blank=True, default='',
+        help_text='Cámbialo si es otro.',
+    )
+    # Solo SR + R (paso 2): a dónde y cuándo sale el vuelo de regreso.
+    destino = models.CharField(max_length=100, blank=True, default=DESTINO_POR_OMISION, help_text='Cámbialo si es otro.')
+    fecha_salida = models.DateField('fecha vuelo salida', null=True, blank=True)
+    hora_salida = models.TimeField('hora vuelo salida', null=True, blank=True)
     fecha_arribo = models.DateField(null=True, blank=True)
     origen = models.CharField(max_length=100, blank=True, default='', help_text='Ej. PEKÍN, CHINA.')
     aerolinea = models.CharField(max_length=150, blank=True, default='')
+    # Solo SR + R (paso 2): quien firma por la aerolínea. PROTECT: el catálogo no se borra, se inactiva.
+    representante = models.ForeignKey(
+        RepresentanteAerolinea, on_delete=models.PROTECT, null=True, blank=True, related_name='personas',
+        verbose_name='representante de la aerolínea',
+    )
     idioma = models.CharField(max_length=2, choices=Idioma.choices, default=Idioma.ESPANOL)
     numero_acta = models.CharField(max_length=60, blank=True, default='', help_text='Ej. ORBC/AIMMTJ/AR000316/2026.')
     sala_entrevista = models.CharField(max_length=20, blank=True, default='1', help_text='Número de sala; por omisión la 1.')

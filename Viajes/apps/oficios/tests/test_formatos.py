@@ -164,13 +164,40 @@ class FormatosTests(MediaTemporalMixin, TestCase):
         self.assertIn('TESTIGO DE ASISTENCIA', firmas.rows[2].cells[1].text)
         cuerpo = '\n'.join(p.text for p in doc.paragraphs)
         self.assertIn('\t ACUERDA \t', cuerpo)
-        self.assertIn('en el acta No. ORBC/AIMMTJ/AR000316/2026', cuerpo)
+        # El nombre del aeropuerto ya trae comillas: la plantilla no le pone otras.
+        self.assertIn('Toda vez que en el AEROPUERTO INTERNACIONAL DE TIJUANA "GENERAL ABELARDO L. RODRIGUEZ" '
+                      'ubicado en', cuerpo)
+        # El número de acta lo escribe el agente a mano: va en blanco, no el de la persona.
+        self.assertEqual(cuerpo.count('acta No. ORBC/AIMMTJ/AR000_______/2026,'), 1)
+        self.assertIn('acta de rechazo No. ORBC/AIMMTJ/AR000_______/2026,', cuerpo)
+        self.assertNotIn('AR000316', cuerpo)
+        self.assertIn('mediante la ruta AEROPUERTO INTERNACIONAL DE TIJUANA "GENERAL ABELARDO L. RODRIGUEZ" – PEKIN REPÚBLICA POPULAR DE CHINA',
+                      cuerpo)
+
+    def test_14_cumplase_y_cierre_van_en_la_hoja_de_las_firmas(self):
+        # Legalmente una hoja no puede llevar solo firmas.
+        doc = self._documento(self._oficio(14))
+        parrafos = [p for p in doc.paragraphs if p.text.strip()]
+        cumplase, cierre = parrafos[-2], parrafos[-1]
+        self.assertIn('CÚMPLASE', cumplase.text)
+        self.assertTrue(cierre.text.startswith('Así lo acuerda y firma'))
+        for parrafo in (cumplase, cierre):
+            self.assertTrue(parrafo.paragraph_format.keep_with_next)
+            self.assertTrue(parrafo.paragraph_format.keep_together)
+        # Lo de antes del CÚMPLASE sí puede quedar en la hoja anterior.
+        self.assertFalse(parrafos[-3].paragraph_format.keep_with_next)
+        # La tabla de firmas no se reparte: todas las filas menos la última van con la siguiente.
+        [firmas] = doc.tables
+        for fila in firmas.rows[:-1]:
+            self.assertTrue(all(p.paragraph_format.keep_with_next for c in fila.cells for p in c.paragraphs))
+        self.assertFalse(any(p.paragraph_format.keep_with_next
+                             for c in firmas.rows[-1].cells for p in c.paragraphs))
 
     def test_precarga_arribo_origen_y_aerolinea(self):
         r = registro(self.aero, 'ARRIBO PRUEBA')
         datos = servicio.datos_desde_registro(r)
         self.assertEqual((datos['fecha_arribo'], datos['origen'], datos['aerolinea']),
-                         (datetime.date(2026, 11, 24), 'PEKÍN, CHINA', 'HAINAN AIRLINES'))
+                         (datetime.date(2026, 11, 24), 'PEKÍN, CHINA', 'HAINAN AIRLINES HOLDING CO., LTD'))
 
 
 class TamanoLetraTests(MediaTemporalMixin, TestCase):

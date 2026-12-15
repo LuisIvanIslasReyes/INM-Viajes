@@ -49,7 +49,7 @@ class ContextoTests(TestCase):
         self.assertEqual(c['fecha_larga'], '25 de noviembre de 2026')
         self.assertEqual(c['extranjero_fecha_nacimiento'], '14/04/1994')
         self.assertEqual(c['extranjero_idioma'], 'chino')
-        self.assertEqual(c['aeropuerto'], 'AEROPUERTO INTERNACIONAL DE TIJUANA')
+        self.assertEqual(c['aeropuerto'], 'AEROPUERTO INTERNACIONAL DE TIJUANA "GENERAL ABELARDO L. RODRIGUEZ"')
         self.assertEqual(c['motivo_rechazo'], '')
 
     def test_testigo_propio_del_oficio_y_firmante_hombre(self):
@@ -110,7 +110,7 @@ class DocxTests(TestCase):
         textos = [p.text for p in documento.paragraphs]
         self.assertEqual(textos[:5], [
             'SECRETARÍA DE GOBERNACIÓN', 'INSTITUTO NACIONAL DE MIGRACIÓN',
-            'OFICINA DE REPRESENTACIÓN EN BAJA CALIFORNIA', 'AEROPUERTO INTERNACIONAL DE TIJUANA',
+            'OFICINA DE REPRESENTACIÓN EN BAJA CALIFORNIA', 'AEROPUERTO INTERNACIONAL DE TIJUANA "GENERAL ABELARDO L. RODRIGUEZ"',
             'SALA INTERNACIONAL',
         ])
         self.assertEqual(textos[5], 'CONSTANCIA DE USO DE TRADUCTOR ELECTRÓNICO')

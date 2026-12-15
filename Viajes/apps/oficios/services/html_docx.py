@@ -13,6 +13,8 @@ Convenciones del texto (decisión del usuario: los guiones NO se calculan):
   - Un párrafo que termina en ` __` se completa con una línea para escribir a mano.
   - `[[ A | B ]]` es un separador con varios títulos (ej. `[[ CONSTE | SE CIERRA … ]]`).
   - `[[ RENGLÓN ]]` es un renglón completo para escribir a mano.
+  - `[[ RENGLÓN ALTO ]]` es igual pero más alto (más espacio para la letra a mano, ej. el motivo de
+    inconsistencia del 03); `[[ RENGLÓN ALTO: Etiqueta ]]` empieza con la etiqueta en negritas.
   - Los párrafos entre `[[ RECUADRO ]]` y `[[ /RECUADRO ]]` van dentro de un recuadro con
     borde (ej. el motivo de rechazo del 11); entre `[[ TABLA ]]` y `[[ /TABLA ]]`, cada
     párrafo es una fila con borde (ej. los datos del 09).
@@ -20,6 +22,8 @@ Convenciones del texto (decisión del usuario: los guiones NO se calculan):
   - `[[ NUEVA HOJA ]]` empieza otra hoja con el encabezado institucional (ej. el 13).
   - En una `[[ TABLA ]]`, ` || ` separa celdas de la misma fila (ej. "Fecha … || Nacionalidad …").
   - `[[ FIRMA: A || B ]]` son dos firmas lado a lado.
+  - `[[ FIRMA: leyenda :: nombre ]]` imprime el nombre sobre la línea (ej. el agente que canaliza
+    en el 03: `:: {{canaliza_nombre}}`). Sin nombre sale igual que `[[ FIRMA: leyenda ]]`.
   - `[[ EVIDENCIAS ]]` es donde van las evidencias de la persona (09 y 05).
   - Lo que va entre `«…»` EN MAYÚSCULAS se tiene que llenar en la app: no deja imprimir (ver `pendientes`).
 
@@ -32,7 +36,7 @@ y antes de convertir.
 import re
 from html import escape
 
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 from docx.shared import Cm, Emu, Pt
@@ -43,6 +47,9 @@ INICIO_BLOQUE_RE = re.compile(r'\[\[\s*(RECUADRO|TABLA)\s*\]\]', re.I)
 FIN_BLOQUE_RE = re.compile(r'\[\[\s*/\s*(RECUADRO|TABLA)\s*\]\]', re.I)
 FIRMA_RE = re.compile(r'\[\[\s*FIRMA\s*:\s*(.*?)\s*\]\]', re.I | re.S)
 RENGLON_RE = re.compile(r'\[\[\s*RENGL[OÓ]N\s*\]\]', re.I)
+RENGLON_ALTO_RE = re.compile(r'\[\[\s*RENGL[OÓ]N\s+ALTO\s*(?::\s*(.*?))?\s*\]\]', re.I | re.S)
+RENGLON_ALTO_PT = 16           # alto exacto de un [[ RENGLÓN ALTO ]] (≈0.56 cm; el [[ RENGLÓN ]] del 03 a 7 pt ≈0.34 cm)
+NOMBRE_FIRMA_RE = re.compile(r'\s*::\s*')  # [[ FIRMA: leyenda :: nombre ]]
 NUEVA_HOJA_RE = re.compile(r'\[\[\s*NUEVA\s+HOJA\s*\]\]', re.I)
 POR_LLENAR_RE = re.compile(r'«([^»]*)»')
 ESPACIO_FIRMA_PT = 26          # hueco para la rúbrica de una [[ FIRMA: … ]]
@@ -148,6 +155,7 @@ class EscritorHTML:
         # Qué hacer con [[ EVIDENCIAS ]] (docx_oficio: un bloque por evidencia de la persona).
         self.al_evidencias = al_evidencias
         self.tamano_pt = tamano_pt
+        self.separadores = []  # <w:p> de los separadores escritos (docx_oficio: cierre junto a las firmas)
         self.chico_pt = max(5.0, tamano_pt - DIFERENCIA_CHICO_PT) if tamano_pt else TAMANO_CHICO_PT
 
     def _hijo(self, contenedor, ancho):
@@ -248,9 +256,20 @@ class EscritorHTML:
         if not prefijo and RENGLON_RE.fullmatch(marcador):
             self._relleno(parrafo, WD_TAB_LEADER.LINES)
             return parrafo
+        alto = RENGLON_ALTO_RE.fullmatch(marcador) if not prefijo else None
+        if alto:
+            formato = parrafo.paragraph_format
+            formato.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+            formato.line_spacing = Pt(RENGLON_ALTO_PT)
+            etiqueta = (alto.group(1) or '').strip()
+            if etiqueta:
+                parrafo.add_run(etiqueta + ' ').bold = True
+            self._relleno(parrafo, WD_TAB_LEADER.LINES)
+            return parrafo
         separador = SEPARADOR_RE.fullmatch(marcador)
         if separador and not prefijo:
             self._separador(parrafo, separador.group(1).strip())
+            self.separadores.append(parrafo._p)
             return parrafo
 
         if prefijo:
@@ -379,6 +398,8 @@ class EscritorHTML:
         """Hueco para la rúbrica, línea centrada y la leyenda en negritas debajo.
 
         Con `A || B`, dos firmas lado a lado (ej. persona y acompañantes en el 03).
+        Con `leyenda :: nombre`, el nombre va en negritas sobre la línea (el hueco de la rúbrica
+        queda arriba del nombre, que es donde se firma).
         """
         leyendas = CELDA_RE.split(leyenda) if '||' in leyenda else None
         if leyendas:
@@ -388,12 +409,22 @@ class EscritorHTML:
                 self._hijo(celda, Emu(int(self.ancho / len(leyendas))) - MARGENES_CELDA)._firma(texto)
                 _quitar_vacio_inicial(celda)
             return None
+        nombre = ''
+        if '::' in leyenda:
+            leyenda, nombre = (t.strip() for t in NOMBRE_FIRMA_RE.split(leyenda, maxsplit=1))
+        sangria = max(0, min(int(Cm(SANGRIA_FIRMA_CM)), (int(self.ancho) - int(Cm(LINEA_FIRMA_MINIMA_CM))) // 2))
+        sangria = Emu(sangria)
+        if nombre:
+            arriba = self.contenedor.add_paragraph()
+            arriba.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            arriba.paragraph_format.space_before = Pt(ESPACIO_FIRMA_PT)
+            arriba.paragraph_format.keep_with_next = True
+            arriba.add_run(nombre).bold = True
         linea = self.contenedor.add_paragraph()
         linea.alignment = WD_ALIGN_PARAGRAPH.CENTER
         formato = linea.paragraph_format
-        formato.space_before = Pt(ESPACIO_FIRMA_PT)
-        sangria = max(0, min(int(Cm(SANGRIA_FIRMA_CM)), (int(self.ancho) - int(Cm(LINEA_FIRMA_MINIMA_CM))) // 2))
-        sangria = Emu(sangria)
+        if not nombre:
+            formato.space_before = Pt(ESPACIO_FIRMA_PT)
         formato.left_indent = formato.right_indent = sangria
         borde_superior(linea)
         if leyenda:

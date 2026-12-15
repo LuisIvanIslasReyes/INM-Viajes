@@ -1,9 +1,11 @@
 from django import forms
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.empleados.models import Empleado
 
 from .actas import DIGITOS_ACTA, MAXIMO_ACTA, PREFIJO_ACTA, consecutivo_de_acta, formatear_acta, numero_relleno
+from .catalogos import aerolinea_de_vuelo, guardar_aerolinea_por_omision, prefijo_de_vuelo, vuelo_de_regreso
 from .models import (
     Evidencia,
     Expediente,
@@ -12,6 +14,7 @@ from .models import (
     PersonaExpediente,
     PlantillaOficio,
     PlantillaOficioIdioma,
+    RepresentanteAerolinea,
 )
 
 
@@ -97,10 +100,11 @@ class PersonaForm(forms.ModelForm):
 
     class Meta:
         model = PersonaExpediente
+        # El vuelo de regreso y la aerolínea van aparte, en el paso 2 (VueloForm, solo SR + R).
         fields = ['nombre', 'nacionalidad', 'fecha_nacimiento', 'documento', 'sexo', 'idioma',
-                  'vuelo', 'fecha_arribo', 'origen', 'aerolinea', 'sala_entrevista', 'numero_acta',
-                  'motivo_rechazo']
+                  'vuelo', 'fecha_arribo', 'origen', 'sala_entrevista', 'numero_acta', 'motivo_rechazo']
         widgets = {'fecha_nacimiento': FechaInput(), 'fecha_arribo': FechaInput()}
+        labels = {'vuelo': 'Vuelo de arribo'}
 
     def __init__(self, *args, expediente=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -134,6 +138,78 @@ class PersonaForm(forms.ModelForm):
                 'vacio': not numero}
 
 
+def _mayusculas(texto):
+    return ' '.join((texto or '').split()).upper()
+
+
+class VueloForm(forms.ModelForm):
+    """Paso 2 · Datos del vuelo: solo para SR + R (el extranjero regresa en avión).
+    Lo vacío se propone con el vuelo de arribo del paso 1 (HU7925 → HU7926 y HAINAN AIRLINES HOLDING CO., LTD);
+    siempre se puede cambiar. El representante se elige con el buscador
+    (oficios/_representante_auto.html → input oculto).
+
+    Aerolínea: sale el nombre del catálogo para la clave del vuelo de arribo (HU7925 → HU) y, si se
+    cambia aquí, se actualiza el catálogo para los siguientes vuelos con esa clave. Sin casilla:
+    petición del usuario (14/12/2026). Lo guardado en otras personas no se toca."""
+
+    representante = forms.ModelChoiceField(
+        queryset=RepresentanteAerolinea.objects.none(), required=False, widget=forms.HiddenInput,
+        label='Representante de la aerolínea',
+        error_messages={'invalid_choice': 'Representante: elige uno activo de la lista.'},
+    )
+
+    class Meta:
+        model = PersonaExpediente
+        fields = ['vuelo_regreso', 'destino', 'fecha_salida', 'hora_salida', 'aerolinea', 'representante']
+        labels = {'aerolinea': 'Aerolínea', 'fecha_salida': 'Fecha vuelo salida', 'hora_salida': 'Hora vuelo salida'}
+        widgets = {'fecha_salida': FechaInput(), 'hora_salida': forms.TimeInput(format='%H:%M', attrs={'type': 'time'})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Solo activos; el que ya tenía se conserva aunque después se haya marcado inactivo.
+        self.fields['representante'].queryset = RepresentanteAerolinea.objects.filter(
+            Q(activo=True) | Q(pk=self.instance.representante_id))
+        arribo = self.instance.vuelo
+        if not self.initial.get('vuelo_regreso'):
+            self.initial['vuelo_regreso'] = vuelo_de_regreso(arribo)
+        # Con clave en el catálogo manda el catálogo (el nombre completo); sin clave, lo de la persona.
+        self.prefijo = prefijo_de_vuelo(arribo)
+        catalogo = aerolinea_de_vuelo(arribo)
+        if catalogo:
+            self.initial['aerolinea'] = catalogo
+        if self.prefijo:
+            self.fields['aerolinea'].help_text = f'Si la cambias, así saldrá también en los siguientes vuelos {self.prefijo}.'
+        for nombre, ejemplo in (('vuelo_regreso', 'Ej. HU7926'), ('destino', 'Ej. PEKIN REPÚBLICA POPULAR DE CHINA'),
+                                ('aerolinea', 'Ej. HAINAN AIRLINES HOLDING CO., LTD')):
+            campo = self.fields[nombre]
+            campo.required = True
+            # Sin corrector: claves y nombres propios en mayúsculas salen subrayados como error.
+            campo.widget.attrs.update({'placeholder': ejemplo, 'autocapitalize': 'characters', 'spellcheck': 'false'})
+        _con_clases(self)
+
+    def save(self, commit=True):
+        persona = super().save(commit)
+        if commit and self.prefijo and persona.aerolinea != aerolinea_de_vuelo(persona.vuelo):
+            guardar_aerolinea_por_omision(persona.vuelo, persona.aerolinea)
+        return persona
+
+    def clean_vuelo_regreso(self):
+        return _mayusculas(self.cleaned_data.get('vuelo_regreso'))
+
+    def clean_aerolinea(self):
+        return _mayusculas(self.cleaned_data.get('aerolinea'))
+
+    def clean_destino(self):
+        return _mayusculas(self.cleaned_data.get('destino'))
+
+    def clean_fecha_salida(self):
+        salida = self.cleaned_data.get('fecha_salida')
+        arribo = self.instance.fecha_arribo
+        if salida and arribo and salida < arribo:
+            raise forms.ValidationError(f'La salida no puede ser antes del arribo ({arribo:%d/%m/%Y}).')
+        return salida
+
+
 class OficioForm(forms.ModelForm):
     testigo_1 = _empleado_field('Testigo 1 de este oficio')
     testigo_2 = _empleado_field('Testigo 2 de este oficio')
@@ -152,7 +228,8 @@ class OficioForm(forms.ModelForm):
 class PlantillaForm(forms.ModelForm):
     class Meta:
         model = PlantillaOficio
-        fields = ['nombre', 'titulo', 'bloque_firmas', 'tamano_letra_pt', 'lleva_fecha', 'activo', 'contenido_html']
+        fields = ['nombre', 'titulo', 'bloque_firmas', 'tamano_letra_pt', 'lleva_fecha', 'pie_bajo', 'activo',
+                  'contenido_html']
         widgets = {'contenido_html': forms.HiddenInput}
 
     def __init__(self, *args, **kwargs):
@@ -170,6 +247,16 @@ class VarianteForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['contenido_html'].required = False
+        _con_clases(self)
+
+
+class RepresentanteForm(forms.ModelForm):
+    class Meta:
+        model = RepresentanteAerolinea
+        fields = ['nombre', 'tia', 'cargo', 'activo']
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         _con_clases(self)
 
 

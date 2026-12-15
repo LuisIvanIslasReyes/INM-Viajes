@@ -11,12 +11,20 @@
  *
  * data-fundamento="1": avisa si el empleado elegido no tiene fundamento (solo el firmante lo necesita).
  * Borrar el texto deja el campo vacío.
+ *
+ * También sirve para otros catálogos ([data-auto-buscar], p. ej. representantes de la aerolínea en el
+ * paso 2): si cada resultado trae {id, texto, detalle}, se muestran esos. Opcionales en la caja:
+ *   data-minimo="0"          letras para buscar (2 por omisión; 0 = al enfocar muestra todos)
+ *   data-sin-resultados="…"  texto cuando no hay coincidencias
  */
 (function () {
     'use strict';
 
+    function nombreDe(r) { return r.texto || r.nombre_para_oficio; }
+
     function info(emp, pideFundamento) {
         if (!emp) return '';
+        if (emp.detalle !== undefined) return emp.detalle;
         var partes = [emp.cargo || 'Sin cargo'];
         if (pideFundamento) {
             partes.push(emp.fundamento ? 'Fundamento: ' + emp.fundamento : '⚠ Sin fundamento: no podrá imprimir');
@@ -30,6 +38,8 @@
         var lista = caja.querySelector('.emp-auto-lista');
         var ayuda = caja.querySelector('[data-auto-info]');
         var pideFundamento = caja.dataset.fundamento === '1';
+        var minimo = caja.dataset.minimo !== undefined ? +caja.dataset.minimo : 2;
+        var sinResultados = caja.dataset.sinResultados || 'Sin coincidencias entre los firmantes habituales';
         var resultados = [];
         var activo = -1;
         var temporizador = null;
@@ -42,7 +52,7 @@
             if (!resultados.length) {
                 var vacio = document.createElement('li');
                 vacio.className = 'emp-auto-op';
-                vacio.textContent = 'Sin coincidencias entre los firmantes habituales';
+                vacio.textContent = sinResultados;
                 lista.appendChild(vacio);
             }
             resultados.forEach(function (emp, i) {
@@ -51,7 +61,7 @@
                 li.setAttribute('role', 'option');
                 li.setAttribute('aria-selected', i === activo ? 'true' : 'false');
                 var nombre = document.createElement('strong');
-                nombre.textContent = emp.nombre_para_oficio;
+                nombre.textContent = nombreDe(emp);
                 var detalle = document.createElement('span');
                 detalle.textContent = info(emp, pideFundamento);
                 li.appendChild(nombre);
@@ -65,15 +75,16 @@
 
         function elegir(emp) {
             valor.value = emp.id;
-            texto.value = emp.nombre_para_oficio;
+            texto.value = nombreDe(emp);
             ultimoElegido = texto.value;
             if (ayuda) ayuda.textContent = info(emp, pideFundamento);
             cerrar();
         }
 
-        function buscar() {
-            var q = texto.value.trim();
-            if (q.length < 2) { cerrar(); return; }
+        function buscar(todos) {
+            // Al enfocar (data-minimo="0") con alguien ya elegido, se listan todos para poder cambiarlo.
+            var q = todos === true ? '' : texto.value.trim();
+            if (q.length < minimo) { cerrar(); return; }
             fetch(caja.dataset.url + '?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
                 .then(function (r) { return r.ok ? r.json() : { resultados: [] }; })
                 .then(function (datos) { resultados = datos.resultados || []; activo = -1; pintar(); })
@@ -90,6 +101,11 @@
             clearTimeout(temporizador);
             temporizador = setTimeout(buscar, 250);
         });
+        if (minimo === 0) {
+            texto.addEventListener('focus', function () {
+                if (lista.hidden) buscar(texto.value === ultimoElegido);
+            });
+        }
         texto.addEventListener('keydown', function (e) {
             if (lista.hidden || !resultados.length) return;
             if (e.key === 'ArrowDown') { activo = (activo + 1) % resultados.length; pintar(); e.preventDefault(); }
@@ -106,5 +122,5 @@
         });
     }
 
-    document.querySelectorAll('[data-empleado-auto]').forEach(iniciar);
+    document.querySelectorAll('[data-empleado-auto], [data-auto-buscar]').forEach(iniciar);
 })();

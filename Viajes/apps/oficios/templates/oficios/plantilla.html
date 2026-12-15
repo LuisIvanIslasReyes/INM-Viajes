@@ -30,7 +30,7 @@
                 <div class="ds-card-body ofi-grid-campos">
                     {% for campo in form %}{% if campo.name != 'contenido_html' %}
                     <div class="ds-field">
-                        {% if campo.name == 'lleva_fecha' or campo.name == 'activo' %}
+                        {% if campo.name == 'lleva_fecha' or campo.name == 'pie_bajo' or campo.name == 'activo' %}
                         <label class="ds-small" style="display:flex; align-items:center; gap:6px; padding-top:28px;">{{ campo }} {{ campo.label }}</label>
                         {% else %}
                         <label class="ds-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>

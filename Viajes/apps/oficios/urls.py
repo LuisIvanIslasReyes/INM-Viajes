@@ -14,6 +14,7 @@ urlpatterns = [
     path('<int:pk>/borradores/', views.crear_borradores_familia, name='crear_borradores_familia'),
     path('<int:pk>/paquete/', views.paquete, name='paquete'),
     path('persona/<int:pk>/editar/', views.editar_persona, name='editar_persona'),
+    path('persona/<int:pk>/vuelo/', views.guardar_vuelo, name='guardar_vuelo'),
     path('persona/<int:pk>/quitar/', views.quitar_persona, name='quitar_persona'),
     path('persona/<int:pk>/borradores/', views.crear_borradores, name='crear_borradores'),
     path('persona/<int:persona_pk>/evidencias/<int:plantilla_pk>/agregar/', views.evidencia_agregar,
@@ -32,4 +33,10 @@ urlpatterns = [
     path('plantillas/', views.plantillas, name='plantillas'),
     path('plantillas/<int:pk>/', views.plantilla_editar, name='plantilla_editar'),
     path('plantillas/<int:pk>/idioma/<str:idioma>/', views.plantilla_idioma, name='plantilla_idioma'),
+    path('representantes/', views.representantes, name='representantes'),
+    path('representantes/<int:pk>/', views.representante_editar, name='representante_editar'),
+    path('representantes/<int:pk>/activo/', views.representante_activo, name='representante_activo'),
+    path('representantes/<int:pk>/eliminar/', views.representante_eliminar, name='representante_eliminar'),
+    path('representantes/buscar/', views.buscar_representantes, name='buscar_representantes'),
+    path('canalizacion/<int:registro_id>/', views.canalizacion_sr, name='canalizacion_sr'),
 ]

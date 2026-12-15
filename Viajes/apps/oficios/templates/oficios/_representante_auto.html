@@ -1,0 +1,17 @@
+{% comment %} Paso 2 · buscador del representante de la aerolínea (static/oficios/autocompletar_empleado.js,
+   el mismo de los empleados). Parámetros: form (VueloForm). Al enfocar muestra a todos los activos
+   (son 5-6); al escribir filtra por nombre, TIA o cargo. Borrar el texto quita al representante.
+{% endcomment %}
+{% with campo=form.representante representante=form.instance.representante %}
+<div class="ds-field emp-auto ofi-representante" data-auto-buscar data-url="{% url 'oficios:buscar_representantes' %}"
+     data-minimo="0" data-sin-resultados="Sin coincidencias entre los representantes activos">
+    <label class="ds-label" for="auto-{{ campo.html_name }}">{{ campo.label }}</label>
+    <input type="text" id="auto-{{ campo.html_name }}" class="ds-input" data-auto-texto
+           value="{{ representante.nombre|default:'' }}" placeholder="Busca por nombre o TIA…">
+    <input type="hidden" name="{{ campo.html_name }}" data-auto-valor value="{{ representante.pk|default:'' }}">
+    <ul class="emp-auto-lista" role="listbox" hidden></ul>
+    <p class="ds-small emp-auto-info" data-auto-info>{% if representante %}TIA {{ representante.tia }} · {{ representante.cargo }}{% endif %}</p>
+    {% if campo.errors %}<p class="ds-error-text">{{ campo.errors|striptags }}</p>{% endif %}
+    <p class="ds-help">¿No aparece? <a href="{% url 'oficios:representantes' %}" target="_blank" rel="noopener">Agrégalo en Representantes</a> (se abre en otra pestaña) y vuelve a buscarlo.</p>
+</div>
+{% endwith %}

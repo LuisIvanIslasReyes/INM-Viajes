@@ -164,6 +164,15 @@ a.ofi-persona-item:hover { background: var(--ds-hover-bg); }
 .ofi-paso-btn[aria-current="step"] .ofi-paso-texto strong { color: var(--ds-guinda-800); }
 .ofi-paso-opcional { font-weight: 400; color: var(--ds-text-3); }
 
+/* Paso 2 · el vuelo de arribo (del paso 1) a la vista, solo lectura */
+.ofi-arribo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-sp-2) var(--ds-sp-4);
+  margin-bottom: var(--ds-sp-4); padding: var(--ds-sp-3) var(--ds-sp-4); background: var(--ds-bg-sunken);
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); }
+.ofi-arribo dl { display: flex; flex-wrap: wrap; gap: var(--ds-sp-2) var(--ds-sp-6); margin: 0; }
+.ofi-arribo dt { font-size: var(--ds-text-xs); color: var(--ds-text-3); }
+.ofi-arribo dd { margin: 0; font-weight: 600; color: var(--ds-text); }
+.ofi-representante, .ofi-campo-ancho { grid-column: 1 / -1; max-width: 36rem; }
+
 /* Centro · panel del paso */
 .ofi-panel { display: flex; flex-direction: column; min-height: 0; background: var(--ds-bg-surface);
   border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg, 12px); overflow: hidden; }

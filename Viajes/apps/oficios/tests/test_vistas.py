@@ -8,7 +8,9 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from ..models import Evidencia, Expediente, MotivoRechazo, OficioInstancia, PersonaExpediente, PlantillaOficio
+from ..models import (
+    Aerolinea, Evidencia, Expediente, MotivoRechazo, OficioInstancia, PersonaExpediente, PlantillaOficio,
+)
 from ..services import expedientes as servicio
 from .utils import Escenario, MediaTemporalMixin, empleado, registro, usuarios
 
@@ -148,7 +150,9 @@ class ExpedienteVistasTests(TestCase):
         e.persona.sexo = ''
         e.persona.save()
         p = pasos()
-        self.assertEqual(len(p), 5)
+        self.assertEqual(len(p), 6)
+        self.assertTrue(p['Datos del vuelo']['na'])  # nadie es SR + R todavía
+        self.assertFalse(p['Datos del vuelo']['actual'])
         self.assertFalse(p['Datos del extranjero']['listo'])
         self.assertIn('sexo', p['Datos del extranjero']['detalle'])
         self.assertTrue(p['Datos del extranjero']['actual'])
@@ -161,12 +165,30 @@ class ExpedienteVistasTests(TestCase):
         e.expediente.save()
         p = pasos()
         self.assertTrue(p['Datos del extranjero']['listo'])
+        # Con SR + R el paso 2 aplica y detiene el flujo hasta tener el vuelo de regreso y la aerolínea.
+        self.assertFalse(p['Datos del vuelo']['na'])
+        self.assertTrue(p['Datos del vuelo']['actual'])
+        self.assertEqual(p['Datos del vuelo']['detalle'],
+                         'WANG PRUEBA: falta vuelo de regreso, fecha de salida, hora de salida, aerolínea.')
+        self.assertEqual(e.persona.destino, 'PEKIN REPÚBLICA POPULAR DE CHINA')  # por omisión: no cuenta como faltante
+        e.persona.vuelo_regreso, e.persona.aerolinea = 'HU7926', 'HAINAN AIRLINES'
+        e.persona.save()
+        p = pasos()
+        self.assertFalse(p['Datos del vuelo']['listo'])
+        self.assertEqual(p['Datos del vuelo']['detalle'], 'WANG PRUEBA: falta fecha de salida, hora de salida.')
+        e.persona.fecha_salida, e.persona.hora_salida = datetime.date(2026, 11, 18), datetime.time(14, 30)
+        e.persona.save()
+        p = pasos()
+        self.assertTrue(p['Datos del vuelo']['listo'])
+        self.assertEqual(p['Datos del vuelo']['detalle'],
+                         'Regreso HU7926 a PEKIN REPÚBLICA POPULAR DE CHINA · 18/11/2026 14:30 · HAINAN AIRLINES.')
         self.assertTrue(p['Firmante y testigos']['listo'])
         self.assertTrue(p['Formatos']['actual'])  # aún no hay oficios
         self.assertFalse(p['Evidencias']['na'])  # el 05 y el 09 llevan evidencias aunque aún no se creen
         self.assertFalse(p['Evidencias']['actual'])  # opcional: nunca detiene el flujo
         self.assertEqual([x['titulo'] for x in self.client.get(url).context['pasos']],
-                         ['Datos del extranjero', 'Firmante y testigos', 'Evidencias', 'Formatos', 'Revisar e imprimir'])
+                         ['Datos del extranjero', 'Datos del vuelo', 'Firmante y testigos', 'Evidencias', 'Formatos',
+                          'Revisar e imprimir'])
 
         oficio = servicio.crear_borradores(e.persona, [e.p02], self.aero)[0]
         p = pasos()
@@ -216,12 +238,12 @@ class ExpedienteVistasTests(TestCase):
     def test_guardar_regresa_al_mismo_paso(self):
         e = Escenario(self.aero)
         resp = self.client.post(reverse('oficios:crear_borradores', args=[e.persona.pk]), {'plantillas': [e.p02.pk]})
-        self.assertRedirects(resp, reverse('oficios:detalle', args=[e.expediente.pk]) + f'#paso-4-p{e.persona.pk}',
+        self.assertRedirects(resp, reverse('oficios:detalle', args=[e.expediente.pk]) + f'#paso-5-p{e.persona.pk}',
                              fetch_redirect_response=False)
         resp = self.client.post(reverse('oficios:guardar_firmas', args=[e.expediente.pk]),
                                 {'firmante': e.firmante.pk, 'testigo_1': e.testigo_1.pk, 'testigo_2': e.testigo_1.pk,
                                  'resultado': 'RECHAZO'})
-        self.assertEqual(resp.context['paso_inicial'], 2)  # con error se queda en el paso 2
+        self.assertEqual(resp.context['paso_inicial'], 3)  # con error se queda en el paso 3
 
     def test_detalle_muestra_fundamento_y_formatos(self):
         e = Escenario(self.aero)
@@ -289,6 +311,166 @@ class ExpedienteVistasTests(TestCase):
         self.assertContains(resp, 'name="nueva-sala_entrevista" value="1"')
         nueva = PersonaExpediente.objects.create(expediente=e.expediente, nombre='SIN SALA')
         self.assertEqual(nueva.sala_entrevista, '1')
+
+    def test_vuelo_de_regreso_solo_con_sr_r(self):
+        """Paso 2 · Datos del vuelo: solo SR + R. Vuelo de regreso (HU7925 → HU7926) y aerolínea
+        propuestos y editables; el paso 1 ya no los lleva."""
+        self.assertEqual(
+            [servicio.vuelo_de_regreso(v) for v in ('HU7925', 'hu 7925', 'CA0099', 'HU9999', '', 'XX')],
+            ['HU7926', 'HU7926', 'CA0100', '', '', ''],
+        )
+        # Desde el vuelo: con R se guarda ya precargado; sin R queda vacío.
+        con_r = registro(self.aero, 'CON R PRUEBA', r=True)
+        con_i = registro(self.aero, 'CON I PRUEBA', pi=True)
+        self.assertEqual(servicio.datos_desde_registro(con_r)['vuelo_regreso'], 'HU7926')
+        self.assertEqual(servicio.datos_desde_registro(con_i)['vuelo_regreso'], '')
+
+        e = Escenario(self.aero)
+        url = reverse('oficios:detalle', args=[e.expediente.pk])
+        p, v = f'p{e.persona.pk}', f'v{e.persona.pk}'
+        guardar_vuelo = reverse('oficios:guardar_vuelo', args=[e.persona.pk])
+
+        # El paso 1 ya no lleva ni el regreso ni la aerolínea (sí el arribo, la fecha y el origen).
+        resp = self.client.get(url)
+        for campo in ('vuelo', 'fecha_arribo', 'origen'):
+            self.assertContains(resp, f'name="{p}-{campo}"')
+        for prefijo in (p, 'nueva'):
+            self.assertNotContains(resp, f'name="{prefijo}-vuelo_regreso"')
+            self.assertNotContains(resp, f'name="{prefijo}-aerolinea"')
+
+        # SR + I: el paso 2 no aplica y no se puede guardar.
+        e.expediente.resultado = Expediente.Resultado.INTERNACION
+        e.expediente.save()
+        resp = self.client.get(url)
+        self.assertTrue(resp.context['pasos'][1]['na'])
+        self.assertFalse(resp.context['aplica_vuelo'])
+        self.assertNotContains(resp, f'name="{v}-vuelo_regreso"')
+        self.assertContains(resp, 'Siguiente: Firmante y testigos')
+        self.assertNotContains(resp, 'Siguiente: Datos del vuelo')
+        self.client.post(guardar_vuelo, {f'{v}-vuelo_regreso': 'X1', f'{v}-aerolinea': 'X'})
+        e.persona.refresh_from_db()
+        self.assertEqual((e.persona.vuelo_regreso, e.persona.aerolinea), ('', ''))
+
+        # SR + R: aun sin nada guardado se propone con el vuelo de arribo, y se puede cambiar.
+        e.expediente.resultado = Expediente.Resultado.RECHAZO
+        e.expediente.save()
+        resp = self.client.get(url)
+        self.assertTrue(resp.context['aplica_vuelo'])
+        self.assertContains(resp, 'Siguiente: Datos del vuelo')
+        self.assertContains(resp, f'name="{v}-vuelo_regreso" value="HU7926"')
+        self.assertContains(resp, f'name="{v}-aerolinea" value="HAINAN AIRLINES HOLDING CO., LTD"')
+        self.assertContains(resp, f'name="{v}-destino" value="PEKIN REPÚBLICA POPULAR DE CHINA"')  # por omisión
+        resp = self.client.post(guardar_vuelo, {f'{v}-vuelo_regreso': ' hu 7930 ', f'{v}-aerolinea': ' hainan  airlines holding co.,  ltd ',
+                                                f'{v}-destino': ' shanghái,  china '})
+        self.assertRedirects(resp, url + f'#paso-2-p{e.persona.pk}', fetch_redirect_response=False)
+        e.persona.refresh_from_db()
+        self.assertEqual((e.persona.vuelo_regreso, e.persona.aerolinea, e.persona.destino),
+                         ('HU 7930', 'HAINAN AIRLINES HOLDING CO., LTD', 'SHANGHÁI, CHINA'))
+        resp = self.client.get(url)
+        self.assertContains(resp, f'name="{v}-vuelo_regreso" value="HU 7930"')
+        self.assertContains(resp, 'Regreso HU 7930')
+        self.assertFalse(resp.context['pasos'][1]['listo'])  # faltan fecha y hora de salida
+
+        # Regreso, destino y aerolínea son obligatorios: con error se queda en el paso 2.
+        for falta in ('vuelo_regreso', 'destino', 'aerolinea'):
+            with self.subTest(falta=falta):
+                datos = {f'{v}-vuelo_regreso': 'HU7926', f'{v}-destino': 'PEKÍN, CHINA', f'{v}-aerolinea': 'HAINAN AIRLINES HOLDING CO., LTD'}
+                resp = self.client.post(guardar_vuelo, {**datos, f'{v}-{falta}': ''})
+                self.assertEqual((resp.status_code, resp.context['paso_inicial']), (200, 2))
+
+        # Fecha y hora del vuelo de salida: se guardan, se ven y van a los oficios; la salida no antes del arribo.
+        self.assertContains(self.client.get(url), f'name="{v}-hora_salida"')
+        vuelo = {f'{v}-vuelo_regreso': 'HU 7930', f'{v}-aerolinea': 'HAINAN AIRLINES HOLDING CO., LTD', f'{v}-destino': 'SHANGHÁI, CHINA'}
+        e.persona.fecha_arribo = datetime.date(2026, 11, 17)
+        e.persona.save()
+        resp = self.client.post(guardar_vuelo, {**vuelo, f'{v}-fecha_salida': '2026-11-16', f'{v}-hora_salida': '14:30'})
+        self.assertContains(resp, 'La salida no puede ser antes del arribo (17/11/2026).')
+        self.client.post(guardar_vuelo, {**vuelo, f'{v}-fecha_salida': '2026-11-18', f'{v}-hora_salida': '14:30'})
+        e.persona.refresh_from_db()
+        self.assertEqual((e.persona.fecha_salida, e.persona.hora_salida),
+                         (datetime.date(2026, 11, 18), datetime.time(14, 30)))
+        resp = self.client.get(url)
+        self.assertContains(resp, f'name="{v}-fecha_salida" value="2026-11-18"')
+        self.assertContains(resp, f'name="{v}-hora_salida" value="14:30"')
+        self.assertContains(resp, 'Regreso HU 7930 · 18/11/2026 14:30')
+        self.assertTrue(resp.context['pasos'][1]['listo'])
+
+        # Corregir el arribo en el paso 1 no pisa lo escrito a mano en el paso 2...
+        base = {f'{p}-nombre': e.persona.nombre, f'{p}-idioma': 'es', f'{p}-sala_entrevista': '1'}
+        self.client.post(reverse('oficios:editar_persona', args=[e.persona.pk]), {**base, f'{p}-vuelo': 'CA0099'})
+        e.persona.refresh_from_db()
+        self.assertEqual(e.persona.vuelo_regreso, 'HU 7930')
+        # ...pero lo que seguía propuesto sí lo sigue (regreso y aerolínea).
+        e.persona.vuelo_regreso = 'CA0100'
+        e.persona.save()
+        self.client.post(reverse('oficios:editar_persona', args=[e.persona.pk]), {**base, f'{p}-vuelo': 'CA0200'})
+        e.persona.refresh_from_db()
+        self.assertEqual(e.persona.vuelo_regreso, 'CA0201')
+
+        # Persona a mano en un expediente de rechazo: el paso 2 ya sale propuesto.
+        self.client.post(reverse('oficios:agregar_persona', args=[e.expediente.pk]), {
+            'nueva-nombre': 'A MANO R', 'nueva-idioma': 'es', 'nueva-sala_entrevista': '1', 'nueva-vuelo': 'HU7925',
+        })
+        a_mano = PersonaExpediente.objects.get(nombre='A MANO R')
+        self.assertEqual((a_mano.vuelo_regreso, a_mano.aerolinea), ('HU7926', 'HAINAN AIRLINES HOLDING CO., LTD'))
+
+        # En los oficios: {{vuelo_regreso}}.
+        oficio = OficioInstancia.objects.create(persona=e.persona, plantilla=e.p11)
+        contexto = servicio.contexto_para(oficio)
+        self.assertEqual((contexto['vuelo_regreso'], contexto['destino'], contexto['fecha_salida'], contexto['hora_salida']),
+                         ('CA0201', 'SHANGHÁI, CHINA', '18 de noviembre de 2026', '14:30'))
+
+    def test_aerolinea_del_catalogo_en_el_paso_2(self):
+        """El paso 2 muestra la aerolínea del catálogo (nombre completo) y, si ahí se cambia, se actualiza
+        el catálogo para los siguientes vuelos con esa clave. Lo guardado en otras personas no se toca."""
+        HOLDING = 'HAINAN AIRLINES HOLDING CO., LTD'
+        self.assertEqual(Aerolinea.objects.get(prefijo='HU').nombre, HOLDING)  # cargada por la migración
+        e = Escenario(self.aero)
+        e.expediente.resultado = Expediente.Resultado.RECHAZO
+        e.expediente.save()
+        # Guardada antes con el nombre corto: el paso 2 ya le muestra el completo.
+        e.persona.aerolinea = 'HAINAN AIRLINES'
+        e.persona.save()
+        otra = PersonaExpediente.objects.create(expediente=e.expediente, nombre='OTRA', vuelo='HU7925', orden=2,
+                                                aerolinea='HAINAN AIRLINES')
+        url = reverse('oficios:detalle', args=[e.expediente.pk])
+        v = f'v{e.persona.pk}'
+        guardar = reverse('oficios:guardar_vuelo', args=[e.persona.pk])
+        datos = {f'{v}-vuelo_regreso': 'HU7926', f'{v}-destino': 'PEKÍN, CHINA'}
+
+        resp = self.client.get(url)
+        self.assertContains(resp, f'name="{v}-aerolinea" value="{HOLDING}"')
+        self.assertContains(resp, 'Si la cambias, así saldrá también en los siguientes vuelos HU.')
+        self.assertNotContains(resp, 'por_omision')
+
+        # Guardar sin cambiarla: la persona queda con el nombre completo y el catálogo igual.
+        self.client.post(guardar, {**datos, f'{v}-aerolinea': HOLDING})
+        e.persona.refresh_from_db()
+        self.assertEqual(e.persona.aerolinea, HOLDING)
+        self.assertEqual(Aerolinea.objects.get(prefijo='HU').nombre, HOLDING)
+
+        # Cambiarla: se actualiza el catálogo; la otra persona conserva lo que tenía guardado.
+        self.client.post(guardar, {**datos, f'{v}-aerolinea': 'hainan airlines co'})
+        self.assertEqual(Aerolinea.objects.get(prefijo='HU').nombre, 'HAINAN AIRLINES CO')
+        self.assertEqual(servicio.aerolinea_de_vuelo('HU1234'), 'HAINAN AIRLINES CO')
+        otra.refresh_from_db()
+        self.assertEqual(otra.aerolinea, 'HAINAN AIRLINES')
+
+        # Clave nueva: se agrega al catálogo.
+        e.persona.vuelo = 'ZZ100'
+        e.persona.save()
+        self.client.post(guardar, {**datos, f'{v}-aerolinea': 'zeta air'})
+        self.assertEqual(Aerolinea.objects.get(prefijo='ZZ').nombre, 'ZETA AIR')
+
+        # Sin vuelo de arribo no hay clave: solo se guarda en la persona.
+        otra.delete()  # también es HU: su ayuda saldría en la página
+        e.persona.vuelo = ''
+        e.persona.save()
+        self.assertNotContains(self.client.get(url), 'así saldrá también')
+        self.client.post(guardar, {**datos, f'{v}-aerolinea': 'otra aerolinea'})
+        e.persona.refresh_from_db()
+        self.assertEqual(e.persona.aerolinea, 'OTRA AEROLINEA')
+        self.assertFalse(Aerolinea.objects.filter(nombre='OTRA AEROLINEA').exists())
 
     def test_crear_borradores(self):
         e = Escenario(self.aero)

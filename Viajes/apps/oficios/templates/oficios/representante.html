@@ -1,0 +1,49 @@
+{% extends 'uploader/base_ds.html' %}
+{% load static %}
+{# OFICIOS — EDITAR UN REPRESENTANTE DE LA AEROLÍNEA. context: representante, form (RepresentanteForm). #}
+{% block title %}{{ representante.nombre }} · Representantes · Oficios · INM Viajes{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'oficios/oficios.css' %}">{% endblock %}
+
+{% block content %}
+<div class="ds-container-form" style="max-width:760px; display:flex; flex-direction:column; gap:var(--ds-sp-6);">
+    <nav class="ds-crumbs" aria-label="Ruta de navegación">
+        <ol>
+            <li><a href="{% url 'oficios:lista' %}">Oficios</a></li>
+            <li><a href="{% url 'oficios:representantes' %}">Representantes</a></li>
+            <li aria-current="page">{{ representante.nombre }}</li>
+        </ol>
+    </nav>
+    <h1 class="ds-h1">{{ representante.nombre }}</h1>
+    <form method="post" class="ds-card">
+        <div class="ds-card-body" style="display:flex; flex-direction:column; gap:var(--ds-sp-4);">
+            {% csrf_token %}
+            {% include 'oficios/_representante_campos.html' %}
+            <div style="display:flex; gap:8px;">
+                <button type="submit" class="ds-btn ds-btn-primary">Guardar</button>
+                <a href="{% url 'oficios:representantes' %}" class="ds-btn ds-btn-ghost">Volver</a>
+            </div>
+        </div>
+    </form>
+
+    <section class="ds-card" aria-labelledby="titulo-eliminar">
+        <div class="ds-card-body" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--ds-sp-4);">
+            <div>
+                <h2 class="ds-h3" id="titulo-eliminar">Eliminar representante</h2>
+                <p class="ds-small" style="margin-top:4px;">
+                    {% if num_personas %}Está asignado a {{ num_personas }} persona(s), así que no se puede eliminar: desmarca
+                    «Activo» para que ya no aparezca en el buscador.{% else %}Nadie lo tiene asignado. Esta acción no se puede deshacer.{% endif %}
+                </p>
+            </div>
+            {% if num_personas %}
+            <button type="button" class="ds-btn ds-btn-danger-ghost" disabled>Eliminar</button>
+            {% else %}
+            <form method="post" action="{% url 'oficios:representante_eliminar' representante.pk %}"
+                  onsubmit="return confirm('¿Eliminar a {{ representante.nombre|escapejs }}? Esta acción no se puede deshacer.');">
+                {% csrf_token %}
+                <button type="submit" class="ds-btn ds-btn-danger-ghost">Eliminar</button>
+            </form>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}

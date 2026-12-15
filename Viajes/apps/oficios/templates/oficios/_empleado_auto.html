@@ -1,8 +1,9 @@
 {% comment %} Autocompletado de un empleado (static/oficios/autocompletar_empleado.js).
    Parámetros: campo (name del input oculto), etiqueta, empleado (Empleado o None),
-   pide_fundamento (bool: avisa si no tiene), vacio (texto de ayuda sin empleado).
+   pide_fundamento (bool: avisa si no tiene), vacio (texto de ayuda sin empleado),
+   minimo (opcional: letras para buscar; '0' = al enfocar lista todos los firmantes habituales).
 {% endcomment %}
-<div class="ds-field emp-auto" data-empleado-auto data-url="{% url 'empleados:buscar' %}" data-fundamento="{{ pide_fundamento|yesno:'1,0' }}">
+<div class="ds-field emp-auto" data-empleado-auto data-url="{% url 'empleados:buscar' %}" data-fundamento="{{ pide_fundamento|yesno:'1,0' }}"{% if minimo %} data-minimo="{{ minimo }}"{% endif %}>
     <label class="ds-label" for="auto-{{ campo }}">{{ etiqueta }}</label>
     <input type="text" id="auto-{{ campo }}" class="ds-input" data-auto-texto
            value="{{ empleado.nombre_para_oficio|default:'' }}" placeholder="Busca un firmante habitual por nombre o número…">

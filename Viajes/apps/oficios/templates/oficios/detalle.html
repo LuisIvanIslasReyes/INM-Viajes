@@ -4,15 +4,16 @@
    OFICIOS — DETALLE DEL EXPEDIENTE (flujo por pasos)
      context: expediente, personas (con .form, .formatos [(plantilla, instancia|None)],
               .oficios_creados, .tiene_impresos, .secciones_evidencia), firmas_form,
-              nueva_form, plantillas_familia, sugeridos, hay_oficios, pasos,
+              .vuelo_form (solo SR + R), nueva_form, plantillas_familia, sugeridos, hay_oficios, pasos, aplica_vuelo,
               total_oficios, impresos, paso_inicial, persona_inicial.
 
    Espacio de trabajo a lo ancho y a la altura de la ventana (sin scroll de página):
-     · carril izquierdo: el extranjero (o la familia, para elegir persona) y los 5 pasos;
+     · carril izquierdo: el extranjero (o la familia, para elegir persona) y los 6 pasos;
      · centro: SOLO el paso en curso, con Anterior / Siguiente;
      · carril derecho: quién firma, avance de los oficios y acciones.
-   Orden: 1 datos · 2 firmante y testigos · 3 evidencias · 4 formatos · 5 revisar e imprimir.
-   El paso va en la URL (#paso-4-p12): al guardar se vuelve al mismo paso y
+   Orden: 1 datos del extranjero · 2 datos del vuelo (solo SR + R; si nadie lo es, "no aplica" y
+   Anterior/Siguiente se lo saltan) · 3 firmante y testigos · 4 evidencias · 5 formatos · 6 revisar e imprimir.
+   El paso va en la URL (#paso-5-p12): al guardar se vuelve al mismo paso y
    "Atrás" del navegador regresa al paso anterior (static/oficios/expediente_pasos.js).
    Sin JS se ven todos los pasos uno tras otro.
    Formularios hermanos, nunca anidados.
@@ -53,7 +54,7 @@
                     <a href="#paso-{{ paso.num }}" class="ofi-paso-btn" data-ir-paso="{{ paso.num }}">
                         <span class="ofi-paso-num" aria-hidden="true">{% if paso.listo %}<svg class="ds-icon ds-icon-sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>{% else %}{{ paso.num }}{% endif %}</span>
                         <span class="ofi-paso-texto">
-                            <strong>{{ paso.titulo }}{% if paso.opcional %} <span class="ofi-paso-opcional">· opcional</span>{% endif %}</strong>
+                            <strong>{{ paso.titulo }}{% if paso.opcional %} <span class="ofi-paso-opcional">· opcional</span>{% elif paso.na %} <span class="ofi-paso-opcional">· no aplica</span>{% endif %}</strong>
                             <span>{% if paso.listo %}<span class="ds-sr-only">Listo. </span>{% elif paso.actual %}<span class="ds-sr-only">Sigue este paso. </span>{% endif %}{{ paso.detalle }}</span>
                         </span>
                     </a>
@@ -77,7 +78,7 @@
                             <dt>Idioma</dt><dd>{{ p.get_idioma_display }}</dd>
                             {% if p.pide_motivo %}<dt>Motivo</dt><dd>{% if p.motivo_rechazo %}<span title="{{ p.motivo_rechazo.texto }}">{{ p.motivo_rechazo.texto|truncatechars:48 }}</span>{% else %}<span class="ofi-falta">Falta</span>{% endif %}</dd>{% endif %}
                         </dl>
-                        {% if p.vuelo %}<span class="ofi-persona-vuelo ds-tabular">Vuelo {{ p.vuelo }}{% if p.fecha_arribo %} · {{ p.fecha_arribo|date:"d/m/Y" }}{% endif %}</span>{% endif %}
+                        {% if p.vuelo %}<span class="ofi-persona-vuelo ds-tabular">Vuelo {{ p.vuelo }}{% if p.fecha_arribo %} · {{ p.fecha_arribo|date:"d/m/Y" }}{% endif %}{% if p.pide_motivo and p.vuelo_regreso %} · Regreso {{ p.vuelo_regreso }}{% if p.fecha_salida %} · {{ p.fecha_salida|date:"d/m/Y" }}{% if p.hora_salida %} {{ p.hora_salida|time:"H:i" }}{% endif %}{% endif %}{% endif %}</span>{% endif %}
                         {% if not p.registro_id %}<span class="ds-badge">Capturada a mano</span>{% endif %}
                     </a>
                 </li>
@@ -96,7 +97,7 @@
         {# ---------- 1 · Datos del extranjero ---------- #}
         <section class="ofi-panel" data-paso-panel="1" aria-labelledby="titulo-paso-1">
             <header class="ofi-panel-cab">
-                <p class="ofi-panel-eyebrow">Paso 1 de 5</p>
+                <p class="ofi-panel-eyebrow">Paso 1 de 6</p>
                 <h2 class="ofi-panel-titulo" id="titulo-paso-1" tabindex="-1">Datos del extranjero</h2>
                 <p class="ds-small ofi-panel-desc">Vienen del vuelo. Revisa que estén correctos: con ellos se llenan todos los oficios.</p>
                 {% include 'oficios/_persona_tabs.html' %}
@@ -145,16 +146,68 @@
             </div>
             <footer class="ofi-panel-pie">
                 <span></span>
-                <a href="#paso-2" class="ds-btn ds-btn-secondary" data-ir-paso="2">Siguiente: Firmante y testigos
+                {% if aplica_vuelo %}
+                <a href="#paso-2" class="ds-btn ds-btn-secondary" data-ir-paso="2">Siguiente: Datos del vuelo
+                    <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                {% else %}
+                <a href="#paso-3" class="ds-btn ds-btn-secondary" data-ir-paso="3">Siguiente: Firmante y testigos
+                    <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+                {% endif %}
+            </footer>
+        </section>
+
+        {# ---------- 2 · Datos del vuelo (solo SR + R: el extranjero regresa en avión) ---------- #}
+        <section class="ofi-panel" data-paso-panel="2" aria-labelledby="titulo-paso-2">
+            <header class="ofi-panel-cab">
+                <p class="ofi-panel-eyebrow">Paso 2 de 6{% if not aplica_vuelo %} · no aplica{% endif %}</p>
+                <h2 class="ofi-panel-titulo" id="titulo-paso-2" tabindex="-1">Datos del vuelo</h2>
+                <p class="ds-small ofi-panel-desc">Solo para SR + R. Vienen propuestos con el vuelo de arribo; cámbialos si el extranjero regresa en otro vuelo.</p>
+                {% if aplica_vuelo %}{% include 'oficios/_persona_tabs.html' %}{% endif %}
+            </header>
+            <div class="ofi-panel-cuerpo">
+                {% if aplica_vuelo %}
+                {% for persona in personas %}
+                <div class="ofi-bloque" data-persona="{{ persona.pk }}">
+                    {% if personas|length > 1 %}<h3 class="ofi-bloque-titulo">{{ persona.nombre }}</h3>{% endif %}
+                    {% if persona.vuelo_form %}
+                    <div class="ofi-arribo">
+                        <dl>
+                            <div><dt>Vuelo de arribo</dt><dd class="ds-tabular">{{ persona.vuelo|default:"—" }}</dd></div>
+                            <div><dt>Fecha arribo</dt><dd class="ds-tabular">{{ persona.fecha_arribo|date:"d/m/Y"|default:"—" }}</dd></div>
+                            <div><dt>Origen</dt><dd>{{ persona.origen|default:"—" }}</dd></div>
+                        </dl>
+                        <a href="#paso-1" class="ofi-caja-link" data-ir-paso="1" data-ir-persona="{{ persona.pk }}">Cambiar en el paso 1</a>
+                    </div>
+                    <form method="post" action="{% url 'oficios:guardar_vuelo' persona.pk %}" class="ofi-form">
+                        {% csrf_token %}
+                        {% include 'oficios/_persona_campos.html' with form=persona.vuelo_form pide_motivo=False %}
+                        <div class="ofi-grid-campos">{% include 'oficios/_representante_auto.html' with form=persona.vuelo_form %}</div>
+                        <div class="ofi-form-acciones">
+                            <button type="submit" class="ds-btn ds-btn-primary">Guardar datos del vuelo</button>
+                        </div>
+                    </form>
+                    {% else %}
+                    <div class="ds-alert ds-alert-info"><div>{{ persona.nombre }} no es SR + R: no lleva vuelo de regreso.</div></div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% else %}
+                <div class="ds-alert ds-alert-info"><div>Nadie en este expediente es SR + R: no lleva vuelo de regreso. Sigue con el firmante y los testigos.</div></div>
+                {% endif %}
+            </div>
+            <footer class="ofi-panel-pie">
+                <a href="#paso-1" class="ds-btn ds-btn-ghost" data-ir-paso="1">
+                    <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Anterior</a>
+                <a href="#paso-3" class="ds-btn ds-btn-secondary" data-ir-paso="3">Siguiente: Firmante y testigos
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
             </footer>
         </section>
 
-        {# ---------- 2 · Firmante y testigos ---------- #}
-        <section class="ofi-panel" data-paso-panel="2" aria-labelledby="titulo-paso-2">
+        {# ---------- 3 · Firmante y testigos ---------- #}
+        <section class="ofi-panel" data-paso-panel="3" aria-labelledby="titulo-paso-3">
             <header class="ofi-panel-cab">
-                <p class="ofi-panel-eyebrow">Paso 2 de 5</p>
-                <h2 class="ofi-panel-titulo" id="titulo-paso-2" tabindex="-1">Firmante y testigos</h2>
+                <p class="ofi-panel-eyebrow">Paso 3 de 6</p>
+                <h2 class="ofi-panel-titulo" id="titulo-paso-3" tabindex="-1">Firmante y testigos</h2>
                 <p class="ds-small ofi-panel-desc">Firman todos los oficios del expediente. Si en un oficio cambian los testigos, se ajusta en ese oficio.</p>
             </header>
             <div class="ofi-panel-cuerpo">
@@ -168,7 +221,7 @@
                         <div class="ds-field">
                             <label class="ds-label" for="{{ firmas_form.resultado.id_for_label }}">Resultado</label>
                             {{ firmas_form.resultado }}
-                            <p class="ds-small emp-auto-info">Define qué formatos se sugieren en el paso 4.</p>
+                            <p class="ds-small emp-auto-info">Define qué formatos se sugieren en el paso 5.</p>
                         </div>
                         {% include 'oficios/_empleado_auto.html' with campo='testigo_1' etiqueta='Testigo de asistencia 1' empleado=expediente.testigo_1 %}
                         {% include 'oficios/_empleado_auto.html' with campo='testigo_2' etiqueta='Testigo de asistencia 2' empleado=expediente.testigo_2 %}
@@ -177,18 +230,18 @@
                 </form>
             </div>
             <footer class="ofi-panel-pie">
-                <a href="#paso-1" class="ds-btn ds-btn-ghost" data-ir-paso="1">
+                {% if aplica_vuelo %}<a href="#paso-2" class="ds-btn ds-btn-ghost" data-ir-paso="2">{% else %}<a href="#paso-1" class="ds-btn ds-btn-ghost" data-ir-paso="1">{% endif %}
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Anterior</a>
-                <a href="#paso-3" class="ds-btn ds-btn-secondary" data-ir-paso="3">Siguiente: Evidencias
+                <a href="#paso-4" class="ds-btn ds-btn-secondary" data-ir-paso="4">Siguiente: Evidencias
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
             </footer>
         </section>
 
-        {# ---------- 3 · Evidencias (05 y 09): se capturan antes de crear los formatos ---------- #}
-        <section class="ofi-panel" data-paso-panel="3" aria-labelledby="titulo-paso-3">
+        {# ---------- 4 · Evidencias (05 y 09): se capturan antes de crear los formatos ---------- #}
+        <section class="ofi-panel" data-paso-panel="4" aria-labelledby="titulo-paso-4">
             <header class="ofi-panel-cab">
-                <p class="ofi-panel-eyebrow">Paso 3 de 5 · opcional</p>
-                <h2 class="ofi-panel-titulo" id="titulo-paso-3" tabindex="-1">Evidencias</h2>
+                <p class="ofi-panel-eyebrow">Paso 4 de 6 · opcional</p>
+                <h2 class="ofi-panel-titulo" id="titulo-paso-4" tabindex="-1">Evidencias</h2>
                 <p class="ds-small ofi-panel-desc">Fotos y verificaciones que salen en el 05 y el 09. Captúralas aquí y al crear esos formatos ya salen llenas; sin evidencias, el oficio sale con el espacio en blanco para llenarlo a mano.</p>
                 {% include 'oficios/_persona_tabs.html' %}
             </header>
@@ -211,18 +264,18 @@
                 {% endfor %}
             </div>
             <footer class="ofi-panel-pie">
-                <a href="#paso-2" class="ds-btn ds-btn-ghost" data-ir-paso="2">
+                <a href="#paso-3" class="ds-btn ds-btn-ghost" data-ir-paso="3">
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Anterior</a>
-                <a href="#paso-4" class="ds-btn ds-btn-secondary" data-ir-paso="4">Siguiente: Formatos
+                <a href="#paso-5" class="ds-btn ds-btn-secondary" data-ir-paso="5">Siguiente: Formatos
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
             </footer>
         </section>
 
-        {# ---------- 4 · Formatos ---------- #}
-        <section class="ofi-panel" data-paso-panel="4" aria-labelledby="titulo-paso-4">
+        {# ---------- 5 · Formatos ---------- #}
+        <section class="ofi-panel" data-paso-panel="5" aria-labelledby="titulo-paso-5">
             <header class="ofi-panel-cab">
-                <p class="ofi-panel-eyebrow">Paso 4 de 5</p>
-                <h2 class="ofi-panel-titulo" id="titulo-paso-4" tabindex="-1">Formatos</h2>
+                <p class="ofi-panel-eyebrow">Paso 5 de 6</p>
+                <h2 class="ofi-panel-titulo" id="titulo-paso-5" tabindex="-1">Formatos</h2>
                 <p class="ds-small ofi-panel-desc">Vienen marcados los que normalmente lleva un expediente de {{ expediente.get_resultado_display|lower }}. Crea los borradores y después ábrelos para revisarlos.</p>
                 {% include 'oficios/_persona_tabs.html' with familia=True %}
             </header>
@@ -271,21 +324,21 @@
                 {% endfor %}
             </div>
             <footer class="ofi-panel-pie">
-                <a href="#paso-3" class="ds-btn ds-btn-ghost" data-ir-paso="3">
+                <a href="#paso-4" class="ds-btn ds-btn-ghost" data-ir-paso="4">
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Anterior</a>
-                <a href="#paso-5" class="ds-btn ds-btn-secondary" data-ir-paso="5">Siguiente: Revisar e imprimir
+                <a href="#paso-6" class="ds-btn ds-btn-secondary" data-ir-paso="6">Siguiente: Revisar e imprimir
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
             </footer>
         </section>
 
-        {# ---------- 5 · Revisar e imprimir ---------- #}
+        {# ---------- 6 · Revisar e imprimir ---------- #}
         {% comment %}Aquí mismo se eligen e imprimen (POST a oficios:paquete). Todos van marcados;
            "Imprimir" abre directo el cuadro de impresión (imprimir_pdf.js). Los botones del pie
            usan form="form-paquete" porque el pie queda fuera del cuerpo con scroll.{% endcomment %}
-        <section class="ofi-panel" data-paso-panel="5" aria-labelledby="titulo-paso-5">
+        <section class="ofi-panel" data-paso-panel="6" aria-labelledby="titulo-paso-6">
             <header class="ofi-panel-cab">
-                <p class="ofi-panel-eyebrow">Paso 5 de 5</p>
-                <h2 class="ofi-panel-titulo" id="titulo-paso-5" tabindex="-1">Revisar e imprimir</h2>
+                <p class="ofi-panel-eyebrow">Paso 6 de 6</p>
+                <h2 class="ofi-panel-titulo" id="titulo-paso-6" tabindex="-1">Revisar e imprimir</h2>
                 <p class="ds-small ofi-panel-desc">Abre cada oficio para revisar el texto. Deja marcados los que vas a imprimir y presiona <b>Imprimir</b>; cuando salgan bien en papel, márcalos como impresos.</p>
             </header>
             <div class="ofi-panel-cuerpo">
@@ -333,13 +386,13 @@
                 {% else %}
                 <div class="ds-empty">
                     <h3 class="ds-h3">Aún no hay oficios</h3>
-                    <p class="ds-empty-desc">Créalos en el paso 4.</p>
-                    <a href="#paso-4" class="ds-btn ds-btn-secondary" data-ir-paso="4">Ir a Formatos</a>
+                    <p class="ds-empty-desc">Créalos en el paso 5.</p>
+                    <a href="#paso-5" class="ds-btn ds-btn-secondary" data-ir-paso="5">Ir a Formatos</a>
                 </div>
                 {% endif %}
             </div>
             <footer class="ofi-panel-pie">
-                <a href="#paso-4" class="ds-btn ds-btn-ghost" data-ir-paso="4">
+                <a href="#paso-5" class="ds-btn ds-btn-ghost" data-ir-paso="5">
                     <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Anterior</a>
                 {% if hay_oficios %}
                 <div class="ofi-pie-acciones">
@@ -360,7 +413,7 @@
         <section class="ofi-caja">
             <div class="ofi-caja-cab">
                 <h2 class="ofi-caja-titulo">Expediente</h2>
-                <a href="#paso-2" class="ofi-caja-link" data-ir-paso="2">Cambiar</a>
+                <a href="#paso-3" class="ofi-caja-link" data-ir-paso="3">Cambiar</a>
             </div>
             <dl class="ofi-firman">
                 <dt>Resultado</dt><dd><span class="ds-badge{% if expediente.resultado == 'RECHAZO' %} ds-badge-danger{% elif expediente.resultado == 'INTERNACION' %} ds-badge-info{% endif %}">{{ expediente.get_resultado_display }}</span></dd>
@@ -389,13 +442,13 @@
             {% endif %}{% endfor %}
             <p class="ofi-leyenda"><span class="ofi-chip" aria-hidden="true">00</span> Borrador <span class="ofi-chip is-impreso" aria-hidden="true">00</span> Impreso</p>
             {% else %}
-            <p class="ds-small" style="margin:0;">Se crean en el paso 4.</p>
+            <p class="ds-small" style="margin:0;">Se crean en el paso 5.</p>
             {% endif %}
         </section>
 
         <div class="ofi-rail-acciones">
             {% if hay_oficios %}
-            <a href="#paso-5" class="ds-btn ds-btn-primary" data-ir-paso="5">
+            <a href="#paso-6" class="ds-btn ds-btn-primary" data-ir-paso="6">
                 <svg class="ds-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
                 Imprimir oficios
             </a>

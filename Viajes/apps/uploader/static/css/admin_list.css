@@ -4,26 +4,32 @@
 .ds-container.ds-container-full { max-width: max(var(--ds-container-max), 82%); }
 
 /* ====================================================================
-   Columnas congeladas de la tabla de registros (SR · R · I · Comentario
-   · Acciones). Anchos FIJOS con box-sizing:border-box para que los offsets
-   'left' calcen EXACTOS en <thead> y <tbody>; así la columna de Acciones no
-   se desfasa al hacer scroll horizontal.
-   INVARIANTE: left(n) = Σ ancho(0..n-1)  →  0 · 48 · 96 · 144 · 312
+   Tabla de registros: UNA sola tabla que se desplaza completa (15/12/2026).
+   SR · R · I · Comentario · Acciones ya no van congeladas: al hacer scroll
+   horizontal se mueven con el resto, así nada queda encimado.
+   Todas las filas miden lo mismo: ninguna celda parte su texto en dos
+   renglones; lo largo se corta con "…" y se ve completo al pasar el mouse.
+   (Las clases .ds-stick-* se conservan solo como nombre de columna.)
    ==================================================================== */
-#registrosTable th.ds-stick,
-#registrosTable td.ds-stick {
-  position: sticky;
-  z-index: 1;
-  box-sizing: border-box;
-  background: var(--ds-bg-surface);
+#registrosTable th,
+#registrosTable td { white-space: nowrap; }
+#registrosTable .ds-stick-sr,
+#registrosTable .ds-stick-r,
+#registrosTable .ds-stick-i   { width: 48px; min-width: 48px; padding-inline: 6px; text-align: center; }
+#registrosTable .ds-stick-acc { width: 84px; min-width: 84px; padding-inline: 6px; text-align: center; }
+/* Modal del oficio 03: los resultados del buscador de agentes van DENTRO de la modal,
+   justo debajo del campo (no flotando), así la modal crece y no hay que hacer scroll
+   en ella para verlos. La lista tiene su propio scroll si son muchos. */
+#modalOficio03 .emp-auto-lista {
+  position: static; margin-top: 6px;
+  max-height: min(300px, 40dvh);
+  box-shadow: none;
 }
-#registrosTable thead th.ds-stick { z-index: 3; background: var(--ds-bg-sunken); }
-#registrosTable tbody tr:hover td.ds-stick { background: var(--ds-hover-bg); }
-#registrosTable .ds-stick-sr  { left: 0;     width: 48px;  min-width: 48px;  max-width: 48px;  padding-inline: 6px; text-align: center; }
-#registrosTable .ds-stick-r   { left: 48px;  width: 48px;  min-width: 48px;  max-width: 48px;  padding-inline: 6px; text-align: center; }
-#registrosTable .ds-stick-i   { left: 96px;  width: 48px;  min-width: 48px;  max-width: 48px;  padding-inline: 6px; text-align: center; }
-#registrosTable .ds-stick-com { left: 144px; width: 168px; min-width: 168px; max-width: 168px; }
-#registrosTable .ds-stick-acc { left: 312px; width: 76px;  min-width: 76px;  max-width: 76px;  padding-inline: 6px; text-align: center; box-shadow: 2px 0 0 var(--ds-border); }
+#modalOficio03 .ds-modal-body { gap: 12px !important; }
+
+#registrosTable .ds-cell-corta {
+  max-width: 180px; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* ====================================================================
    Acciones rápidas circulares (restauradas) — la "bolita con icono" a la
@@ -82,7 +88,6 @@
 .ds-toggle-cell.is-on-sr { background:var(--ds-success-container); border-color:#BCDCC9; color:var(--ds-success); }
 .ds-toggle-cell.is-on-r  { background:var(--ds-danger-container); border-color:#F4B4AE; color:var(--ds-danger); }
 .ds-toggle-cell.is-on-i  { background:var(--ds-info-container); border-color:#B9D2E5; color:var(--ds-info); }
-#registrosTable tbody tr:hover td[style*="sticky"] { background:var(--ds-hover-bg) !important; }
 
 /* ====================================================================
    Buscador de nacionalidad (combobox ARIA): input .ds-search + lista

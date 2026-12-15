@@ -33,7 +33,7 @@ VARIABLES = [
     ('ciudad', 'Ciudad (dentro del texto)', 'Tijuana, B.C.'),
     ('ciudad_encabezado', 'Ciudad (junto a la fecha)', 'Tijuana, Baja California'),
     ('fecha_larga', 'Fecha del oficio', '27 de noviembre de 2026'),
-    ('aeropuerto', 'Aeropuerto', 'AEROPUERTO INTERNACIONAL DE TIJUANA'),
+    ('aeropuerto', 'Aeropuerto', 'AEROPUERTO INTERNACIONAL DE TIJUANA "GENERAL ABELARDO L. RODRIGUEZ"'),
     ('entidad', 'Entidad', 'BAJA CALIFORNIA'),
     ('terminal', 'Terminal', 'SALA INTERNACIONAL'),
     ('domicilio', 'Domicilio de la oficina', 'Carretera Aeropuerto s/n, …'),
@@ -48,6 +48,8 @@ VARIABLES = [
     ('testigo1_cargo', 'Testigo 1: cargo', 'AGENTE FEDERAL DE MIGRACIÓN'),
     ('testigo2_nombre', 'Testigo 2: nombre', 'JAVIER DUARTE'),
     ('testigo2_cargo', 'Testigo 2: cargo', 'AGENTE FEDERAL DE MIGRACIÓN'),
+    # Agente que canaliza a segunda revisión (03 impreso desde la tabla de registros)
+    ('canaliza_nombre', 'Agente que canaliza a SR: nombre', 'MELISSA GALLEGOS RAMÍREZ'),
     # Persona extranjera
     ('extranjero_nombre', 'Extranjero: nombre', 'QIAO WEIBING'),
     ('extranjero_nacionalidad', 'Extranjero: nacionalidad', 'china'),
@@ -55,9 +57,16 @@ VARIABLES = [
     ('extranjero_documento', 'Extranjero: pasaporte o documento', 'EG2830939'),
     ('extranjero_idioma', 'Extranjero: idioma', 'chino'),
     ('vuelo', 'Vuelo', 'HU7925'),
+    ('vuelo_regreso', 'Vuelo de regreso (SR + R)', 'HU7926'),
+    ('destino', 'Destino del vuelo de salida (SR + R)', 'PEKIN REPÚBLICA POPULAR DE CHINA'),
+    ('fecha_salida', 'Fecha del vuelo de salida (SR + R)', '18 de noviembre de 2026'),
+    ('hora_salida', 'Hora del vuelo de salida (SR + R)', '14:30'),
     ('fecha_arribo', 'Fecha de arribo', '17 de noviembre de 2026'),
     ('origen', 'Origen del vuelo', 'PEKÍN, CHINA'),
-    ('aerolinea', 'Aerolínea', 'HAINAN AIRLINES'),
+    ('aerolinea', 'Aerolínea', 'HAINAN AIRLINES HOLDING CO., LTD'),
+    ('representante_nombre', 'Representante de la aerolínea: nombre (SR + R)', 'JUAN PÉREZ LÓPEZ'),
+    ('representante_tia', 'Representante de la aerolínea: TIA', '2615987'),
+    ('representante_cargo', 'Representante de la aerolínea: cargo', 'REPRESENTANTE LEGAL'),
     ('sala_entrevista', 'No. de sala de entrevista', '1'),
     ('numero_acta', 'Número de acta', 'ORBC/AIMMTJ/AR000316/2026'),
     ('motivo_rechazo', 'Motivo de rechazo (oficio 11)', 'Falta de visa válida y vigente (…)'),
@@ -80,22 +89,29 @@ def _empleado(empleado, prefijo):
     return {f'{prefijo}_nombre': empleado.nombre_para_oficio, f'{prefijo}_cargo': cargo_impreso(empleado.cargo)}
 
 
-def contexto_para(instancia):
-    """Todas las variables con su valor para esta instancia (cadenas; '' si falta el dato)."""
-    persona = instancia.persona
-    expediente = persona.expediente
+def contexto_oficina(fecha):
+    """Las variables de la oficina y la fecha del oficio."""
     oficina = DatosOficina.actual()
-    firmante = expediente.firmante
-    testigo_1, testigo_2 = instancia.testigos
-
-    contexto = {
+    return {
         'ciudad': oficina.ciudad,
         'ciudad_encabezado': oficina.ciudad_encabezado,
-        'fecha_larga': fecha_larga(instancia.fecha_oficio),
+        'fecha_larga': fecha_larga(fecha),
         'aeropuerto': oficina.aeropuerto,
         'entidad': oficina.entidad,
         'terminal': oficina.terminal,
         'domicilio': oficina.domicilio,
+    }
+
+
+def contexto_para(instancia):
+    """Todas las variables con su valor para esta instancia (cadenas; '' si falta el dato)."""
+    persona = instancia.persona
+    expediente = persona.expediente
+    firmante = expediente.firmante
+    testigo_1, testigo_2 = instancia.testigos
+
+    contexto = {
+        **contexto_oficina(instancia.fecha_oficio),
         'firmante_fundamento': firmante.fundamento if firmante else '',
         'firmante_adscrito': 'adscrita' if firmante and firmante.es_mujer else 'adscrito',
         'firmante_el_la': 'la' if firmante and firmante.es_mujer else 'el',
@@ -105,12 +121,21 @@ def contexto_para(instancia):
         'extranjero_documento': persona.documento,
         'extranjero_idioma': IDIOMA_EN_TEXTO.get(persona.idioma, ''),
         'vuelo': persona.vuelo,
+        'vuelo_regreso': persona.vuelo_regreso,
+        'destino': persona.destino,
+        'fecha_salida': fecha_larga(persona.fecha_salida),
+        'hora_salida': f'{persona.hora_salida:%H:%M}' if persona.hora_salida else '',
         'fecha_arribo': fecha_larga(persona.fecha_arribo),
         'origen': persona.origen,
         'aerolinea': persona.aerolinea,
+        'representante_nombre': persona.representante.nombre if persona.representante_id else '',
+        'representante_tia': persona.representante.tia if persona.representante_id else '',
+        'representante_cargo': persona.representante.cargo if persona.representante_id else '',
         'sala_entrevista': persona.sala_entrevista,
         'numero_acta': persona.numero_acta,
         'motivo_rechazo': persona.motivo_rechazo.texto if persona.motivo_rechazo_id else '',
+        # En el expediente no se elige: la línea del 03 sale en blanco, como siempre.
+        'canaliza_nombre': '',
     }
     contexto.update(_empleado(firmante, 'firmante'))
     contexto.update(_empleado(testigo_1, 'testigo1'))

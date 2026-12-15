@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    Aerolinea,
     DatosOficina,
     Expediente,
     HojaMembretada,
@@ -9,6 +10,7 @@ from .models import (
     OficioInstancia,
     PersonaExpediente,
     PlantillaOficio,
+    RepresentanteAerolinea,
 )
 
 
@@ -61,9 +63,22 @@ class MotivoRechazoAdmin(SoloSuperUserMixin, admin.ModelAdmin):
     list_editable = ('orden', 'activo')
 
 
+@admin.register(Aerolinea)
+class AerolineaAdmin(SoloSuperUserMixin, admin.ModelAdmin):
+    list_display = ('prefijo', 'nombre', 'modificado_en')
+    search_fields = ('prefijo', 'nombre')
+
+
+@admin.register(RepresentanteAerolinea)
+class RepresentanteAerolineaAdmin(SoloSuperUserMixin, admin.ModelAdmin):
+    list_display = ('nombre', 'tia', 'cargo', 'activo', 'modificado_en')
+    list_filter = ('activo',)
+    search_fields = ('nombre', 'tia')
+
+
 @admin.register(PlantillaOficio)
 class PlantillaOficioAdmin(SoloSuperUserMixin, admin.ModelAdmin):
-    list_display = ('clave', 'nombre', 'bloque_firmas', 'activo', 'modificado_en')
+    list_display = ('clave', 'nombre', 'bloque_firmas', 'pie_bajo', 'activo', 'modificado_en')
     readonly_fields = ('modificado_en', 'modificado_por')
 
 
