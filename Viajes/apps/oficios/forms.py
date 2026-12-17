@@ -329,6 +329,7 @@ class EvidenciaForm(forms.ModelForm):
         model = Evidencia
         fields = ['verificacion_a', 'hora', 'respuesta', 'intentos', 'nota', 'foto', 'orden']
         widgets = {
+            'verificacion_a': forms.TextInput(attrs={'placeholder': 'Persona, Hotel que el extranjero contactó'}),
             'hora': forms.TimeInput(attrs={'type': 'time'}),
             'nota': forms.Textarea(attrs={'rows': 2}),
             'foto': forms.ClearableFileInput(attrs={'accept': 'image/jpeg,image/png,image/webp'}),
@@ -340,6 +341,12 @@ class EvidenciaForm(forms.ModelForm):
         if tipo != 'VERIFICACION':  # el 05 solo lleva foto y observaciones
             for campo in ('verificacion_a', 'hora', 'respuesta', 'intentos'):
                 del self.fields[campo]
+        else:
+            if not self.instance.pk:  # evidencia nueva del 09: lo usual es que sí respondieran al primer intento
+                self.fields['respuesta'].initial = Evidencia.Respuesta.SI
+                self.fields['intentos'].initial = 1
+            # evidencia_respuesta.js: «No» pone los intentos en 0 y «Sí» los regresa a 1
+            self.fields['respuesta'].widget.attrs['data-respuesta-intentos'] = ''
         _con_clases(self)
 
     def clean_foto(self):

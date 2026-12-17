@@ -11,6 +11,7 @@ from PIL import Image
 
 from apps.camara.models import FotoRechazo
 
+from ..forms import EvidenciaForm
 from ..models import Evidencia, OficioInstancia, PlantillaOficio
 from ..services import expedientes as servicio
 from ..services.docx_oficio import pieza_de, render_docx
@@ -73,6 +74,20 @@ class MotorTests(SimpleTestCase):
         doc = _escribir('<p>A</p><p>[[ EVIDENCIAS ]]</p><p>B</p>', al_evidencias=lambda: llamadas.append(1))
         self.assertEqual(llamadas, [1])
         self.assertEqual([p.text for p in doc.paragraphs], ['A', 'B'])
+
+
+class EvidenciaFormInicialTests(SimpleTestCase):
+    """El 09 nuevo se precarga con respuesta «Sí» y 1 intento; al editar se respeta lo guardado."""
+
+    def test_09_nueva_precargada(self):
+        form = EvidenciaForm(tipo='VERIFICACION')
+        self.assertEqual(form['respuesta'].value(), 'SI')
+        self.assertEqual(form['intentos'].value(), 1)
+        self.assertIn('data-respuesta-intentos', str(form['respuesta']))
+
+    def test_09_editada_conserva_lo_guardado(self):
+        form = EvidenciaForm(tipo='VERIFICACION', instance=Evidencia(pk=5, respuesta='NO', intentos=0))
+        self.assertEqual((form['respuesta'].value(), form['intentos'].value()), ('NO', 0))
 
 
 class EvidenciasTests(MediaTemporalMixin, TestCase):

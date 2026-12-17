@@ -200,6 +200,13 @@ class PaqueteVistasTests(MediaTemporalMixin, TestCase):
         self.assertEqual(self.e.persona.oficios.count(), 2)
         self.assertContains(self.client.get(reverse('oficios:detalle', args=[self.e.expediente.pk])), 'data-imprimir-pdf')
 
+    def test_detalle_preselecciona_internacion_sin_03_ni_04(self):
+        self.e.expediente.resultado = Expediente.Resultado.INTERNACION
+        self.e.expediente.save()
+        resp = self.client.get(reverse('oficios:detalle', args=[self.e.expediente.pk]))
+        marcados = {p.numero for p, sugerido in resp.context['plantillas_familia'] if sugerido}
+        self.assertEqual(marcados, {2, 7, 8, 9})  # lo que lleva una internación (sin 03 ni 04)
+
     def test_paquete_word_pdf_e_imprimir(self):
         o02, o11 = servicio.crear_borradores(self.e.persona, [self.e.p02, self.e.p11], self.aero)
         # Un oficio de OTRO expediente no debe colarse aunque venga en el POST.

@@ -351,7 +351,7 @@ def reabrir(instancia, usuario, motivo):
 # Formatos que normalmente lleva cada resultado (los 2 PDF firmados de la USB: internación
 # AI000278 y rechazo AR000316). Solo preselecciona casillas: el usuario elige.
 FORMATOS_SUGERIDOS = {
-    Expediente.Resultado.INTERNACION: {2, 3, 4, 7, 8, 9},
+    Expediente.Resultado.INTERNACION: {2, 7, 8, 9},  # sin 03 ni 04 (petición del usuario, 17/12/2026)
     Expediente.Resultado.RECHAZO: {2, 5, 7, 8, 9, 11, 13, 14},  # sin 03 ni 04 (petición del usuario, 14/12/2026)
     Expediente.Resultado.PENDIENTE: {2, 3, 4, 7, 8, 9},
 }

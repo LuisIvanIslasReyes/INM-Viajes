@@ -3,7 +3,8 @@
 {# OFICIOS — EDITAR UNA EVIDENCIA. context: evidencia, form (EvidenciaForm), persona, plantilla, bloqueada. #}
 {% block title %}Evidencia · {{ persona.nombre }} · Oficios · INM Viajes{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'oficios/oficios.css' %}">{% endblock %}
-{% block extra_js %}<script src="{% static 'oficios/foto_captura.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'oficios/foto_captura.js' %}"></script>
+<script src="{% static 'oficios/evidencia_respuesta.js' %}"></script>{% endblock %}
 
 {% block content %}
 <div class="ds-container-form" style="max-width:760px; display:flex; flex-direction:column; gap:var(--ds-sp-6);">
