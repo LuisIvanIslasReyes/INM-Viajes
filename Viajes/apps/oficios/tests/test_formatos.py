@@ -2,13 +2,15 @@
 import datetime
 import io
 from decimal import Decimal
+from importlib import import_module
 
 from docx import Document
 from docx.enum.text import WD_TAB_LEADER
 from docx.shared import Cm
+from django.apps import apps
 from django.test import SimpleTestCase, TestCase
 
-from ..models import MotivoRechazo, OficioInstancia, PlantillaOficio
+from ..models import MotivoRechazo, OficioInstancia, PlantillaOficio, RepresentanteAerolinea
 from ..services import expedientes as servicio
 from ..services.contexto import CLAVES
 from ..services.docx_oficio import pieza_de, render_docx
@@ -142,15 +144,63 @@ class FormatosTests(MediaTemporalMixin, TestCase):
         self.assertTrue(encabezados[1].paragraph_format.page_break_before)
         [firmas] = doc.tables
         self.assertIn('NOMBRE Y FIRMA DEL REPRESENTANTE DE LA EMPRESA TRANSPORTISTA', firmas.rows[0].cells[0].text)
-        # Lo que va entre «…» impide imprimir hasta llenarlo.
-        errores, _ = servicio.revisar(oficio)
-        self.assertEqual(len(errores), 1)
-        self.assertIn('«NOMBRE DEL REPRESENTANTE»', errores[0])
-        lleno = oficio.contenido_html
-        for campo in servicio.pendientes(lleno):
-            lleno = lleno.replace(f'«{campo}»', 'X')
-        servicio.guardar_borrador(oficio, self.aero, lleno)
+        # Sin los datos del paso 2 no se puede imprimir, y dice cuáles faltan.
+        [error], _ = servicio.revisar(oficio)
+        self.assertIn('paso 2', error)
+        self.assertIn('Representante de la aerolínea: nombre', error)
+        self.assertIn('Hora del vuelo de salida', error)
+
+    def _llenar_paso_2(self):
+        persona = self.e.persona
+        persona.vuelo_regreso, persona.destino = 'HU7926', 'PEKIN REPÚBLICA POPULAR DE CHINA'
+        persona.fecha_salida, persona.hora_salida = datetime.date(2026, 12, 22), datetime.time(7, 20)
+        persona.representante = RepresentanteAerolinea.objects.create(
+            nombre='REPRESENTANTE PRUEBA', apodo='DANIEL', tia='1234567', cargo='REPRESENTANTE LEGAL')
+        persona.save()
+
+    def test_13_se_llena_con_los_datos_del_vuelo(self):
+        self._llenar_paso_2()
+        oficio = self._oficio(13)
         self.assertEqual(servicio.revisar(oficio)[0], [])
+        cuerpo = '\n'.join(p.text for p in self._documento(oficio).paragraphs)
+        self.assertIn('por conducto de REPRESENTANTE PRUEBA, quien se desempeña con el cargo de REPRESENTANTE LEGAL en',
+                      cuerpo)
+        self.assertIn('Tarjeta de Identificación Aeroportuaria, número 1234567 recibiendo', cuerpo)
+        self.assertIn('será el número HU7926 del día 22 de diciembre de 2026, a las 07:20 horas, con destino a '
+                      'PEKIN REPÚBLICA POPULAR DE CHINA.', cuerpo)
+        self.assertNotIn('«', cuerpo)
+        servicio.imprimir(oficio, self.aero)
+        self.assertFalse(oficio.editable)
+
+    def test_0025_corrige_borradores_y_respeta_lo_escrito_e_impreso(self):
+        migracion = import_module('apps.oficios.migrations.0025_plantilla_13_datos_del_vuelo')
+        self._llenar_paso_2()
+        nuevo = PlantillaOficio.objects.get(numero=13).contenido_html
+        migracion.atras(apps, None)
+        viejo = PlantillaOficio.objects.get(numero=13).contenido_html
+        self.assertIn('«NOMBRE DEL REPRESENTANTE»', viejo)
+        self.assertIn('número ____________________ recibiendo', viejo)
+
+        oficio = self._oficio(13)  # borrador creado con el texto viejo, con un campo ya escrito a mano
+        oficio.contenido_html = viejo.replace('«DESTINO»', 'SHANGHÁI')
+        oficio.save()
+        self.assertIn('Falta llenar', servicio.revisar(oficio)[0][0])
+        migracion.adelante(apps, None)
+        oficio.refresh_from_db()
+        self.assertEqual(PlantillaOficio.objects.get(numero=13).contenido_html, nuevo)
+        self.assertEqual(oficio.contenido_html, nuevo.replace('{{destino}}', 'SHANGHÁI'))
+        self.assertEqual(servicio.revisar(oficio)[0], [])
+        self.assertIn('Actualización del sistema', oficio.historial.first().detalle)
+        # Otra vez no cambia nada ni repite el historial.
+        entradas = oficio.historial.count()
+        migracion.adelante(apps, None)
+        self.assertEqual(oficio.historial.count(), entradas)
+
+        # Un impreso no se toca.
+        OficioInstancia.objects.filter(pk=oficio.pk).update(contenido_html=viejo, estado='IMPRESO')
+        migracion.adelante(apps, None)
+        oficio.refresh_from_db()
+        self.assertEqual(oficio.contenido_html, viejo)
 
     def test_14_firmas_de_tres_filas(self):
         doc = self._documento(self._oficio(14))

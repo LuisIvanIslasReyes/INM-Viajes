@@ -261,6 +261,13 @@ def guardar_borrador(instancia, usuario, contenido_html, fecha_oficio=None, test
     return cambios
 
 
+# Datos sin los que un formato no se puede imprimir, por número: el acuse del 13 no deja
+# espacio para escribirlos a mano. Solo cuentan si el texto del oficio usa la variable.
+OBLIGATORIAS = {
+    13: ('representante_nombre', 'representante_cargo', 'vuelo_regreso', 'fecha_salida', 'hora_salida', 'destino'),
+}
+
+
 def revisar(instancia, contexto=None):
     """(errores que impiden imprimir, avisos). Los avisos son datos vacíos que sí se usan."""
     contexto = contexto if contexto is not None else contexto_para(instancia)
@@ -292,6 +299,11 @@ def revisar(instancia, contexto=None):
         elif any(not e.foto for e in lista):
             avisos.append('Hay evidencias sin foto: sale su recuadro vacío.')
     vacias = [v for v in variables_usadas(instancia.contenido_html) if v in contexto and not contexto[v]]
+    faltan = [v for v in vacias if v in OBLIGATORIAS.get(instancia.plantilla.numero, ())]
+    if faltan:
+        errores.append('Faltan datos del paso 2 «Datos del vuelo»: '
+                       + ', '.join(ETIQUETAS[v].replace(' (SR + R)', '') for v in faltan) + '.')
+        vacias = [v for v in vacias if v not in faltan]
     if vacias:
         avisos.append('Sin dato (saldrá en blanco): ' + ', '.join(ETIQUETAS.get(v, v) for v in vacias) + '.')
     return errores, avisos

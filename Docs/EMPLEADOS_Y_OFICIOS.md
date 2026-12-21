@@ -306,7 +306,7 @@ Hecho:
   - `[[ A | B ]]`: separador con varios títulos.
   - `[[ TABLA ]]…[[ /TABLA ]]`: una fila con borde por párrafo.
   - `[[ FIRMA: leyenda ]]`, `[[ NUEVA HOJA ]]` y `«campo»`.
-- **Campos `«…»`:** lo que se llena en cada caso, como el representante, el vuelo de salida o el destino del 13, o la ruta del 14. `revisar()` lo reporta como **error**, así que no deja imprimir hasta llenarlo.
+- **Campos `«…»`:** lo que se llena en cada caso, como la nacionalidad en francés del 02 (los del 13 y el 14 ya son variables). `revisar()` lo reporta como **error**, así que no deja imprimir hasta llenarlo.
 - **Persona:** se agregan `fecha_arribo` y `origen`. Se precargan del `Registro` (`vuelo_fecha` y `aeropuerto_salida`, con un catálogo de aeropuertos); la aerolínea sale del prefijo IATA del vuelo (`apps/oficios/catalogos.py`).
 - **Tamaño de letra por plantilla** (`tamano_letra_pt`, el `w:sz` de cada Word oficial):
   - 02, 07 y 08: 9.5 pt; 09, 12, 13 y 14: 9 pt; 11: 10 pt.
@@ -402,7 +402,10 @@ Formularios 03, 04, 04.1 y 05, y el 09 con 1 a N evidencias (migraciones 0010 a 
 - Modelo `RepresentanteAerolinea` (migración `0015`): `nombre`, `tia` (por omisión `2615987`), `cargo` (por omisión `REPRESENTANTE LEGAL`) y `activo`. Nombre y cargo se guardan en mayúsculas y sin espacios de más.
 - Son 5-6 personas de la aerolínea en el aeropuerto. Se capturan en **Oficios → Representantes**: alta y listado en la misma pantalla, y edición al dar clic en el nombre. Cada fila tiene acciones para editar, activar o desactivar (`POST representantes/<pk>/activo/`) y eliminar (`POST representantes/<pk>/eliminar/`, con confirmación; también en la pantalla de edición). Solo se elimina a quien nadie tiene asignado, es decir, a quien se capturó por error. Si ya está en alguna persona, el botón aparece deshabilitado y se marca como inactivo, para que los oficios que lo usan conserven el dato.
 - Se elige por persona en el **paso 2 · Datos del vuelo** (solo SR + R) con un buscador igual al de empleados (`oficios/_representante_auto.html` + `autocompletar_empleado.js`, sobre `GET /oficios/representantes/buscar/?q=`). Al enfocar muestra a todos los activos; al escribir filtra por nombre, TIA o cargo. Es opcional; borrar el texto lo quita. Un inactivo no se puede elegir, pero quien ya lo tenía lo conserva. Campo `PersonaExpediente.representante` (migración `0016`, `PROTECT`).
-- En los oficios: `{{representante_nombre}}`, `{{representante_tia}}` y `{{representante_cargo}}`. Todavía ningún formato los usa: el oficio que los necesita se arma después.
+- En los oficios: `{{representante_nombre}}`, `{{representante_tia}}` y `{{representante_cargo}}`. Los usa el 13.
+- **El 13 se llena con el paso 2 (21/12, migración `0025`).** Antes el acuse pedía a mano los campos `«…»` del representante, vuelo, fecha, hora y destino, y no dejaba imprimir aunque el paso 2 estuviera completo. Ahora son variables, igual que el número de la TIA.
+  - La migración corrige la plantilla, sus traducciones y los **borradores ya creados**, solo en lo que siga sin llenar. Los impresos no se tocan.
+  - Si falta alguno de esos datos (salvo la TIA), `revisar()` da **error** y dice que se capture en el paso 2 (`OBLIGATORIAS` en `services/expedientes.py`).
 
 ### Oficio 03 desde la tabla de registros (15/12) ✅
 
