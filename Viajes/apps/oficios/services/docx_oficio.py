@@ -81,6 +81,7 @@ class Pieza:
     tipo_evidencias: str = ''  # '' | VERIFICACION | FOTO (services/evidencias.py)
     evidencias: list = field(default_factory=list)
     pie_bajo: bool = False     # el pie de la hoja membretada más abajo (más espacio para el texto)
+    copias: int = 1            # cuántas veces sale, una tras otra (plantilla, ej. el 13)
 
 
 def formato_de(plantilla, variante=None):
@@ -92,6 +93,7 @@ def formato_de(plantilla, variante=None):
         'tamano_letra_pt': float(plantilla.tamano_letra_pt),
         'leyenda_persona': variante.leyenda_firma_persona if variante else '',
         'pie_bajo': plantilla.pie_bajo,
+        'copias': plantilla.copias,
     }
 
 
@@ -125,11 +127,13 @@ def pieza_de(instancia, contexto=None):
         tipo_evidencias=formato.get('tipo_evidencias', ''),
         evidencias=formato.get('evidencias', []),
         pie_bajo=formato.get('pie_bajo', False),
+        copias=formato.get('copias', 1),
     )
 
 
 def render_docx(piezas):
-    """Bytes del .docx con una sección (página nueva) por pieza."""
+    """Bytes del .docx con una sección (página nueva) por pieza; las que llevan copias, una por copia."""
+    piezas = [pieza for pieza in piezas for _ in range(pieza.copias)]
     document = Document()
     _estilo_base(document)
     pie_anterior = None

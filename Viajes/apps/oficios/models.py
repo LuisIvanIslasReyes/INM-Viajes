@@ -275,6 +275,10 @@ class PlantillaOficio(models.Model):
         'pie de página más abajo', default=False,
         help_text='Baja el pie de la hoja membretada y aprovecha ese espacio para el texto (ej. el 03).',
     )
+    copias = models.PositiveSmallIntegerField(
+        default=1, validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text='Cuántas veces sale al imprimirlo o descargarlo (ej. el 13: aeropuerto y migración).',
+    )
     activo = models.BooleanField(default=True)
     modificado_en = models.DateTimeField(auto_now=True)
     modificado_por = models.ForeignKey(

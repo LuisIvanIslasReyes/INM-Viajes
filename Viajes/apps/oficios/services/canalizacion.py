@@ -69,6 +69,7 @@ def pieza_canalizacion(registro, empleado, fecha=None):
         tamano_pt=formato['tamano_letra_pt'],
         leyenda_persona=formato['leyenda_persona'],
         pie_bajo=formato['pie_bajo'],
+        copias=formato['copias'],
     )
 
 

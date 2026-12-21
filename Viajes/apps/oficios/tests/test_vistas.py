@@ -685,11 +685,12 @@ class OficioVistasTests(MediaTemporalMixin, TestCase):
         self.assertContains(self.client.get(url), 'Guardar plantilla')
         self.client.post(url, {
             'nombre': plantilla.nombre, 'titulo': 'TÍTULO NUEVO', 'bloque_firmas': 'NOTIFICACION', 'tamano_letra_pt': '10',
-            'lleva_fecha': 'on', 'activo': 'on', 'contenido_html': '<p onclick="x">Base {{vuelo}}</p>',
+            'copias': '3', 'lleva_fecha': 'on', 'activo': 'on', 'contenido_html': '<p onclick="x">Base {{vuelo}}</p>',
         })
         plantilla.refresh_from_db()
         self.assertEqual((plantilla.titulo, plantilla.contenido_html, plantilla.modificado_por),
                          ('TÍTULO NUEVO', '<p>Base {{vuelo}}</p>', self.aero))
+        self.assertEqual(plantilla.copias, 3)
 
 
 

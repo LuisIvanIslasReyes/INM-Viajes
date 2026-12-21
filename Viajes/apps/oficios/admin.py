@@ -78,7 +78,7 @@ class RepresentanteAerolineaAdmin(SoloSuperUserMixin, admin.ModelAdmin):
 
 @admin.register(PlantillaOficio)
 class PlantillaOficioAdmin(SoloSuperUserMixin, admin.ModelAdmin):
-    list_display = ('clave', 'nombre', 'bloque_firmas', 'pie_bajo', 'activo', 'modificado_en')
+    list_display = ('clave', 'nombre', 'bloque_firmas', 'pie_bajo', 'copias', 'activo', 'modificado_en')
     readonly_fields = ('modificado_en', 'modificado_por')
 
 

@@ -289,7 +289,7 @@ class OficioForm(forms.ModelForm):
 class PlantillaForm(forms.ModelForm):
     class Meta:
         model = PlantillaOficio
-        fields = ['nombre', 'titulo', 'bloque_firmas', 'tamano_letra_pt', 'lleva_fecha', 'pie_bajo', 'activo',
+        fields = ['nombre', 'titulo', 'bloque_firmas', 'tamano_letra_pt', 'lleva_fecha', 'pie_bajo', 'copias', 'activo',
                   'contenido_html']
         widgets = {'contenido_html': forms.HiddenInput}
 

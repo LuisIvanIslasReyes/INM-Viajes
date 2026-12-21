@@ -172,7 +172,7 @@ class VistasTraduccionTests(MediaTemporalMixin, TestCase):
     def test_guardar_plantilla_deja_version(self):
         url = reverse('oficios:plantilla_editar', args=[self.p11.pk])
         self.client.post(url, {'nombre': self.p11.nombre, 'titulo': self.p11.titulo, 'bloque_firmas': 'NOTIFICACION',
-                               'tamano_letra_pt': '10', 'lleva_fecha': 'on', 'activo': 'on',
+                               'tamano_letra_pt': '10', 'copias': '1', 'lleva_fecha': 'on', 'activo': 'on',
                                'contenido_html': '<p>Nuevo</p>'})
         self.assertEqual(PlantillaHistorial.objects.filter(plantilla=self.p11, idioma='es').count(), 1)
 

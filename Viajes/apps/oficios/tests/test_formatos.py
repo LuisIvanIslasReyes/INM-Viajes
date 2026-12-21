@@ -139,10 +139,13 @@ class FormatosTests(MediaTemporalMixin, TestCase):
         self.assertIn('Origen: PEKÍN, CHINA', cuerpo)
         self.assertIn('se notifica a la aerolínea HAINAN AIRLINES', cuerpo)
         # La segunda hoja repite el encabezado institucional, con salto de página.
+        # Y sale 2 veces (aeropuerto y migración): 2 hojas por copia, cada copia en su sección.
         encabezados = [p for p in doc.paragraphs if p.text == 'SECRETARÍA DE GOBERNACIÓN']
-        self.assertEqual(len(encabezados), 2)
-        self.assertTrue(encabezados[1].paragraph_format.page_break_before)
-        [firmas] = doc.tables
+        self.assertEqual(len(encabezados), 4)
+        self.assertEqual([bool(p.paragraph_format.page_break_before) for p in encabezados], [False, True, False, True])
+        self.assertEqual(len(doc.sections), 2)
+        firmas, firmas_copia = doc.tables
+        self.assertEqual(firmas.rows[0].cells[0].text, firmas_copia.rows[0].cells[0].text)
         self.assertIn('NOMBRE Y FIRMA DEL REPRESENTANTE DE LA EMPRESA TRANSPORTISTA', firmas.rows[0].cells[0].text)
         # Sin los datos del paso 2 no se puede imprimir, y dice cuáles faltan.
         [error], _ = servicio.revisar(oficio)
@@ -171,6 +174,21 @@ class FormatosTests(MediaTemporalMixin, TestCase):
         self.assertNotIn('«', cuerpo)
         servicio.imprimir(oficio, self.aero)
         self.assertFalse(oficio.editable)
+
+    def test_copias_en_el_paquete_y_al_congelar(self):
+        self._llenar_paso_2()
+        self.assertEqual(list(PlantillaOficio.objects.filter(copias__gt=1).values_list('numero', flat=True)), [13])
+        o11, o13, o14 = (self._oficio(n) for n in (11, 13, 14))
+        doc = _abrir(servicio.render_paquete([o14, o13, o11]))
+        self.assertEqual(len(doc.sections), 4)  # 11, 13, 13 y 14
+        cuerpo = '\n'.join(p.text for p in doc.paragraphs)
+        self.assertEqual(cuerpo.count('ACUSE DE NOTIFICACIÓN Y PROGRAMACIÓN DE SALIDA'), 2)
+        # El impreso conserva sus copias aunque después cambie la plantilla.
+        servicio.imprimir(o13, self.aero)
+        PlantillaOficio.objects.filter(numero=13).update(copias=1)
+        o13 = OficioInstancia.objects.get(pk=o13.pk)
+        self.assertEqual(len(_abrir(servicio.docx_de(o13)).sections), 2)
+        self.assertEqual(len(_abrir(servicio.render_paquete([o13])).sections), 2)
 
     def test_0025_corrige_borradores_y_respeta_lo_escrito_e_impreso(self):
         migracion = import_module('apps.oficios.migrations.0025_plantilla_13_datos_del_vuelo')

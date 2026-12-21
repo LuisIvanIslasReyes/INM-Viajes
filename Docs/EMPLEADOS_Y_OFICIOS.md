@@ -407,6 +407,12 @@ Formularios 03, 04, 04.1 y 05, y el 09 con 1 a N evidencias (migraciones 0010 a 
   - La migración corrige la plantilla, sus traducciones y los **borradores ya creados**, solo en lo que siga sin llenar. Los impresos no se tocan.
   - Si falta alguno de esos datos (salvo la TIA), `revisar()` da **error** y dice que se capture en el paso 2 (`OBLIGATORIAS` en `services/expedientes.py`).
 
+### Copias por formato (21/12) ✅
+
+- `PlantillaOficio.copias` (migración `0026`, de 1 a 5): cuántas veces sale el oficio, una copia tras otra, en el paquete, el PDF, el Word y la vista previa. Se cambia en **Oficios → Plantillas**.
+- El **13 sale 2 veces**: una se la queda el aeropuerto y otra migración. Los demás, 1.
+- Se congela al marcar como impreso (`snap_formato`), como el resto del formato.
+
 ### Oficio 03 desde la tabla de registros (15/12) ✅
 
 - El 03 (Canalización a segunda revisión) aplica a todo pasajero con SR. En **Gestión de registros** (`admin_list`), el botón de **Acciones** ahora imprime el 03. Solo se activa con SR (sin SR aparece deshabilitado, "Requiere SR activo") y se enciende o apaga al marcar SR, sin recargar la página.
