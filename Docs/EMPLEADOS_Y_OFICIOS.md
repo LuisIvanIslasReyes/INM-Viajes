@@ -409,8 +409,9 @@ Formularios 03, 04, 04.1 y 05, y el 09 con 1 a N evidencias (migraciones 0010 a 
 
 ### Copias por formato (21/12) ✅
 
-- `PlantillaOficio.copias` (migración `0026`, de 1 a 5): cuántas veces sale el oficio, una copia tras otra, en el paquete, el PDF, el Word y la vista previa. Se cambia en **Oficios → Plantillas**.
-- El **13 sale 2 veces**: una se la queda el aeropuerto y otra migración. Los demás, 1.
+- `PlantillaOficio.copias` (migración `0026`, de 1 a 5): cuántas veces sale el oficio en el paquete, el PDF, el Word y la vista previa. Se cambia en **Oficios → Plantillas**.
+- Si el texto trae `[[ NUEVA HOJA ]]`, **solo se repite la primera hoja** (`docx_oficio._con_copias`); si no, el oficio completo.
+- Del **13** salen 3 hojas: el acuse 2 veces (una para el aeropuerto y otra para migración) y la de alimentación 1. Los demás formatos, 1 copia.
 - Se congela al marcar como impreso (`snap_formato`), como el resto del formato.
 
 ### Oficio 03 desde la tabla de registros (15/12) ✅

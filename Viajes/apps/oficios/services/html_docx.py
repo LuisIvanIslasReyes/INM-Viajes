@@ -125,6 +125,17 @@ def limpiar_html(html):
     return ''.join(partes)
 
 
+def primera_hoja(html):
+    """El HTML antes del primer `[[ NUEVA HOJA ]]`; None si el texto no trae ese marcador."""
+    raiz = _raiz(html)
+    partes = [escape(raiz.text)] if raiz.text else []
+    for hijo in raiz:
+        if NUEVA_HOJA_RE.fullmatch(hijo.text_content().strip()):
+            return ''.join(partes)
+        partes.append(lxml_html.tostring(hijo, encoding='unicode'))
+    return None
+
+
 def pendientes(html):
     """Campos «EN MAYÚSCULAS» que faltan por llenar (sin repetir, en orden).
 

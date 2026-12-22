@@ -35,6 +35,7 @@
                         {% else %}
                         <label class="ds-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
                         {{ campo }}
+                        {% if campo.name == 'copias' %}<p class="ds-small">Veces que sale al imprimir. Si el texto tiene [[ NUEVA HOJA ]], solo se repite la primera hoja.</p>{% endif %}
                         {% endif %}
                         {% if campo.errors %}<p class="ds-error-text">{{ campo.errors|striptags }}</p>{% endif %}
                     </div>

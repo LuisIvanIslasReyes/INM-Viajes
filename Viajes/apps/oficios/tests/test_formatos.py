@@ -139,13 +139,18 @@ class FormatosTests(MediaTemporalMixin, TestCase):
         self.assertIn('Origen: PEKÍN, CHINA', cuerpo)
         self.assertIn('se notifica a la aerolínea HAINAN AIRLINES', cuerpo)
         # La segunda hoja repite el encabezado institucional, con salto de página.
-        # Y sale 2 veces (aeropuerto y migración): 2 hojas por copia, cada copia en su sección.
+        # La 1.ª hoja (acuse) sale 2 veces (aeropuerto y migración); la de alimentación, 1.
         encabezados = [p for p in doc.paragraphs if p.text == 'SECRETARÍA DE GOBERNACIÓN']
-        self.assertEqual(len(encabezados), 4)
-        self.assertEqual([bool(p.paragraph_format.page_break_before) for p in encabezados], [False, True, False, True])
+        self.assertEqual([bool(p.paragraph_format.page_break_before) for p in encabezados], [False, False, True])
         self.assertEqual(len(doc.sections), 2)
-        firmas, firmas_copia = doc.tables
-        self.assertEqual(firmas.rows[0].cells[0].text, firmas_copia.rows[0].cells[0].text)
+        self.assertEqual(cuerpo.count('ACUSE DE NOTIFICACIÓN Y PROGRAMACIÓN DE SALIDA'), 2)
+        self.assertEqual(cuerpo.count('NOMBRE Y FIRMA DEL REPRESENTANTE DE LA EMPRESA TRANSPORTISTA'), 2)
+        self.assertEqual(cuerpo.count('REQUERIMIENTOS DE ALIMENTACIÓN DURANTE LA EJECUCIÓN'), 1)
+        # Las dos hojas del acuse son idénticas.
+        textos = [p.text for p in doc.paragraphs if p.text]
+        fin = textos.index('SECRETARÍA DE GOBERNACIÓN', 1)
+        self.assertEqual(textos[:fin], textos[fin:2 * fin])
+        [firmas] = doc.tables  # la tabla de firmas es de la última hoja: no se repite
         self.assertIn('NOMBRE Y FIRMA DEL REPRESENTANTE DE LA EMPRESA TRANSPORTISTA', firmas.rows[0].cells[0].text)
         # Sin los datos del paso 2 no se puede imprimir, y dice cuáles faltan.
         [error], _ = servicio.revisar(oficio)
@@ -183,6 +188,11 @@ class FormatosTests(MediaTemporalMixin, TestCase):
         self.assertEqual(len(doc.sections), 4)  # 11, 13, 13 y 14
         cuerpo = '\n'.join(p.text for p in doc.paragraphs)
         self.assertEqual(cuerpo.count('ACUSE DE NOTIFICACIÓN Y PROGRAMACIÓN DE SALIDA'), 2)
+        self.assertEqual(cuerpo.count('REQUERIMIENTOS DE ALIMENTACIÓN DURANTE LA EJECUCIÓN'), 1)
+        # Un formato sin [[ NUEVA HOJA ]] se repite completo, con sus firmas.
+        PlantillaOficio.objects.filter(numero=11).update(copias=3)
+        doc = _abrir(servicio.render_paquete([OficioInstancia.objects.get(pk=o11.pk)]))
+        self.assertEqual((len(doc.sections), len(doc.tables)), (3, 6))  # 2 por copia: recuadro y firmas
         # El impreso conserva sus copias aunque después cambie la plantilla.
         servicio.imprimir(o13, self.aero)
         PlantillaOficio.objects.filter(numero=13).update(copias=1)

@@ -17,7 +17,7 @@ queda igual y el pie baja `BAJAR_PIE_CM`; el margen inferior se reduce en lo mis
 texto gane ese espacio sin pasar a otra hoja (petición del usuario, 15/12/2026).
 """
 import io
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
 from docx import Document
@@ -32,7 +32,7 @@ from docx.text.paragraph import Paragraph
 from ..models import HojaMembretada, PlantillaOficio
 from . import evidencias
 from .contexto import contexto_para
-from .html_docx import EscritorHTML, borde_superior
+from .html_docx import EscritorHTML, borde_superior, primera_hoja
 from .variables import sustituir
 
 FUENTE = 'Noto Sans'
@@ -81,7 +81,7 @@ class Pieza:
     tipo_evidencias: str = ''  # '' | VERIFICACION | FOTO (services/evidencias.py)
     evidencias: list = field(default_factory=list)
     pie_bajo: bool = False     # el pie de la hoja membretada más abajo (más espacio para el texto)
-    copias: int = 1            # cuántas veces sale, una tras otra (plantilla, ej. el 13)
+    copias: int = 1            # cuántas veces sale (plantilla, ej. el 13); ver `_con_copias`
 
 
 def formato_de(plantilla, variante=None):
@@ -131,9 +131,21 @@ def pieza_de(instancia, contexto=None):
     )
 
 
+def _con_copias(pieza):
+    """Las copias extra y al final el oficio completo.
+
+    Si el texto trae [[ NUEVA HOJA ]] solo se repite la primera hoja: del 13 sale 2 veces el acuse
+    (aeropuerto y migración) y 1 la de alimentación. La copia va sin la tabla de firmas, que es
+    de la última hoja.
+    """
+    hoja = primera_hoja(pieza.cuerpo_html) if pieza.copias > 1 else None
+    copia = pieza if hoja is None else replace(pieza, cuerpo_html=hoja, bloque_firmas=Bloque.NINGUNO)
+    return [copia] * (pieza.copias - 1) + [pieza]
+
+
 def render_docx(piezas):
-    """Bytes del .docx con una sección (página nueva) por pieza; las que llevan copias, una por copia."""
-    piezas = [pieza for pieza in piezas for _ in range(pieza.copias)]
+    """Bytes del .docx con una sección (página nueva) por pieza, más las de sus copias."""
+    piezas = [parte for pieza in piezas for parte in _con_copias(pieza)]
     document = Document()
     _estilo_base(document)
     pie_anterior = None

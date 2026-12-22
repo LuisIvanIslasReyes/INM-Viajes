@@ -371,7 +371,7 @@
                                     <label class="ofi-elegir-persona"><input type="checkbox" class="ofi-elegir-check" data-todos="persona-{{ persona.pk }}" checked
                                            aria-label="Elegir todos los oficios de {{ persona.nombre }}"> {{ persona.nombre }}</label>
                                 {% endif %}</td>{% endif %}
-                                <td><a href="{% url 'oficios:oficio' o.pk %}" class="ofi-formato-link">{{ o.plantilla.clave }}. {{ o.plantilla.nombre }}</a>{% if o.plantilla.copias > 1 %} <span class="ds-small">· {{ o.plantilla.copias }} copias</span>{% endif %}</td>
+                                <td><a href="{% url 'oficios:oficio' o.pk %}" class="ofi-formato-link">{{ o.plantilla.clave }}. {{ o.plantilla.nombre }}</a>{% if o.plantilla.copias > 1 %} <span class="ds-small">· {{ o.plantilla.copias }} copias{% if 'NUEVA HOJA' in o.contenido_html %} de la 1.ª hoja{% endif %}</span>{% endif %}</td>
                                 <td>{{ o.get_idioma_display }}</td>
                                 <td>
                                     <span class="ds-badge{% if o.estado == 'IMPRESO' %} ds-badge-success{% else %} ds-badge-info{% endif %}">{{ o.get_estado_display }}</span>
